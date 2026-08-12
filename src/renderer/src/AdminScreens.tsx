@@ -1,0 +1,1468 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Ban,
+  Boxes,
+  DatabaseBackup,
+  FileSpreadsheet,
+  FileText,
+  KeyRound,
+  LockKeyhole,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  ScrollText,
+  SlidersHorizontal,
+  Usb,
+  X,
+} from "lucide-react";
+import type {
+  AccountingData,
+  BackupRow,
+  DashboardData,
+  InventoryRow,
+  LogRow,
+  OrderRow,
+  PrinterRow,
+  PrintJobRow,
+  PurchaseRow,
+  ReportData,
+  ShiftRow,
+  UserRow,
+} from "../../shared/domain";
+import { appAlert, appConfirm, appPrompt } from "./dialogs";
+import { errorMessage, formatIQD } from "./lib";
+
+export type AdminScreen =
+  | "dashboard"
+  | "orders"
+  | "inventory"
+  | "purchases"
+  | "accounting"
+  | "reports"
+  | "users"
+  | "printers"
+  | "systemLogs"
+  | "auditLogs"
+  | "backup"
+  | "settings"
+  | "shift";
+const range = () => {
+  const to = new Date();
+  to.setHours(24, 0, 0, 0);
+  const from = new Date(to);
+  from.setDate(from.getDate() - 30);
+  return { from: from.toISOString(), toExclusive: to.toISOString() };
+};
+function useData<T>(load: () => Promise<T>, initial: T) {
+  const [data, setData] = useState(initial);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    try {
+      setData(await load());
+      setError("");
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, [load]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  return { data, error, refresh };
+}
+const Head = ({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle: string;
+  action?: React.ReactNode;
+}) => (
+  <header className="page-title">
+    <div>
+      <p className="eyebrow">ADMINISTRATION</p>
+      <h1>{title}</h1>
+      <p>{subtitle}</p>
+    </div>
+    {action}
+  </header>
+);
+const ErrorBanner = ({ message }: { message: string }) =>
+  message ? <p className="error banner admin-banner">{message}</p> : null;
+const Money = ({ value }: { value: number }) => <>{formatIQD(value)}</>;
+
+export function AdminScreens({
+  screen,
+  token,
+}: {
+  screen: AdminScreen;
+  token: string;
+}) {
+  switch (screen) {
+    case "dashboard":
+      return <Dashboard token={token} />;
+    case "orders":
+      return <Orders token={token} />;
+    case "inventory":
+      return <Inventory token={token} />;
+    case "purchases":
+      return <Purchases token={token} />;
+    case "accounting":
+      return <Accounting token={token} />;
+    case "reports":
+      return <Reports token={token} />;
+    case "users":
+      return <Users token={token} />;
+    case "printers":
+      return <Printers token={token} />;
+    case "systemLogs":
+      return <Logs token={token} type="system" />;
+    case "auditLogs":
+      return <Logs token={token} type="audit" />;
+    case "backup":
+      return <Backups token={token} />;
+    case "settings":
+      return <Settings token={token} />;
+    case "shift":
+      return <Shifts token={token} />;
+  }
+}
+function Dashboard({ token }: { token: string }) {
+  const load = useCallback(() => window.cashierOS.dashboard(token), [token]);
+  const { data, error } = useData<DashboardData>(load, {
+    todaySales: 0,
+    todayService: 0,
+    todayOrders: 0,
+    openShifts: 0,
+    failedPrintJobs: 0,
+    lowStockItems: 0,
+    setup: { categories: 0, products: 0, printers: 0, inventoryItems: 0 },
+    recentOrders: [],
+  });
+  return (
+    <Page>
+      <Head
+        title="Dashboard"
+        subtitle="Today’s restaurant activity at a glance."
+      />
+      <ErrorBanner message={error} />
+      {(data.setup.categories === 0 ||
+        data.setup.products === 0 ||
+        data.setup.printers < 3) && (
+        <section className="setup-checklist">
+          <div>
+            <p className="eyebrow">FIRST-RUN CHECKLIST</p>
+            <h2>Finish restaurant setup</h2>
+            <p>
+              Use the matching sidebar modules; no configuration files are
+              required.
+            </p>
+          </div>
+          <ol>
+            <li className={data.setup.categories ? "done" : ""}>
+              Create menu categories
+            </li>
+            <li className={data.setup.products ? "done" : ""}>
+              Add menu items and routes
+            </li>
+            <li className={data.setup.inventoryItems ? "done" : ""}>
+              Add inventory and recipes if used
+            </li>
+            <li className={data.setup.printers >= 3 ? "done" : ""}>
+              Configure Cashier, Kitchen and Cafe printers
+            </li>
+            <li className={data.openShifts ? "done" : ""}>
+              Open a cashier shift with opening cash
+            </li>
+          </ol>
+        </section>
+      )}
+      <div className="metric-grid">
+        <Metric
+          label="Sales today"
+          value={<Money value={data.todaySales} />}
+          tone="green"
+        />
+        <Metric
+          label="Service today"
+          value={<Money value={data.todayService} />}
+        />
+        <Metric label="Paid orders" value={data.todayOrders} />
+        <Metric label="Open shifts" value={data.openShifts} />
+        <Metric
+          label="Failed prints"
+          value={data.failedPrintJobs}
+          tone={data.failedPrintJobs ? "red" : ""}
+        />
+        <Metric
+          label="Low stock"
+          value={data.lowStockItems}
+          tone={data.lowStockItems ? "red" : ""}
+        />
+      </div>
+      <DataTable
+        heads={["Order", "Cashier", "Status", "Total", "Time"]}
+        rows={data.recentOrders.map((x) => [
+          <>#{x.orderNumber}</>,
+          x.cashier,
+          <Status value={x.status} />,
+          <Money value={x.total} />,
+          new Date(x.createdAt).toLocaleString(),
+        ])}
+      />
+    </Page>
+  );
+}
+function Orders({ token }: { token: string }) {
+  const load = useCallback(() => window.cashierOS.orders(token), [token]);
+  const { data, error } = useData<OrderRow[]>(load, []);
+  async function reprint(id: string) {
+    try {
+      await window.cashierOS.reprintOrder(token, id);
+      await appAlert("Receipt added to the print queue.");
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  async function voidOrder(id: string) {
+    const reason = await appPrompt("Reason for voiding this paid order");
+    if (!reason) return;
+    if (
+      !(await appConfirm(
+        "Void this order and create compensating cash and stock records?",
+      ))
+    )
+      return;
+    const adminSecret = await appPrompt(
+      "Enter your Admin password or PIN to authorize this void",
+    );
+    if (!adminSecret) return;
+    try {
+      await window.cashierOS.voidOrder(token, id, reason, adminSecret);
+      await load();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  return (
+    <Page>
+      <Head title="Orders" subtitle="Immutable paid-order and cash history." />
+      <ErrorBanner message={error} />
+      <DataTable
+        heads={[
+          "Order",
+          "Cashier",
+          "Items",
+          "Subtotal",
+          "Service",
+          "Total",
+          "Status",
+          "Time",
+          "Action",
+        ]}
+        rows={data.map((x) => [
+          <>#{x.orderNumber}</>,
+          x.cashier,
+          x.items,
+          <Money value={x.subtotal} />,
+          <Money value={x.serviceAmount} />,
+          <Money value={x.total} />,
+          <Status value={x.status} />,
+          new Date(x.createdAt).toLocaleString(),
+          <div className="row-actions">
+            <button className="table-action" onClick={() => void reprint(x.id)}>
+              <Printer size={15} aria-hidden="true" />
+              Reprint
+            </button>
+            {x.status === "PAID" && (
+              <button
+                className="table-action danger"
+                onClick={() => void voidOrder(x.id)}
+              >
+                <Ban size={15} aria-hidden="true" />
+                Void
+              </button>
+            )}
+          </div>,
+        ])}
+      />
+    </Page>
+  );
+}
+function Inventory({ token }: { token: string }) {
+  const load = useCallback(() => window.cashierOS.inventory(token), [token]);
+  const { data, error, refresh } = useData<InventoryRow[]>(load, []);
+  const [view, setView] = useState<"stock" | "movements">("stock");
+  const moves = useData(
+    useCallback(() => window.cashierOS.movements(token), [token]),
+    [],
+  );
+  async function add() {
+    const name = await appPrompt("Inventory item name");
+    if (!name) return;
+    const unit =
+      (await appPrompt(
+        "Unit: kg, g, liter, ml, piece, box, bottle",
+        "piece",
+      )) || "piece";
+    const baseUnit =
+      unit === "kg" || unit === "g"
+        ? "mg"
+        : unit === "liter" || unit === "ml"
+          ? "ml"
+          : "piece";
+    try {
+      await window.cashierOS.saveInventory(token, {
+        name,
+        unit,
+        baseUnit,
+        minimumQuantityBase: Number(
+          await appPrompt("Minimum quantity in base units", "0"),
+        ),
+        purchaseCost: Number(await appPrompt("Cost per base unit (IQD)", "0")),
+        active: true,
+      });
+      await refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  async function adjust(item: InventoryRow) {
+    const type = ((await appPrompt(
+      "Type: MANUAL_IN, MANUAL_OUT, WASTE, CORRECTION",
+      "MANUAL_IN",
+    )) || "") as "MANUAL_IN";
+    const quantityBase = Number(
+      await appPrompt(`Quantity in ${item.baseUnit}`, "1"),
+    );
+    const note = (await appPrompt("Reason / note", "Stock adjustment")) || "";
+    try {
+      await window.cashierOS.adjustInventory(token, {
+        itemId: item.id,
+        type,
+        quantityBase,
+        note,
+      });
+      await refresh();
+      await moves.refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  async function editItem(item: InventoryRow) {
+    try {
+      await window.cashierOS.saveInventory(token, {
+        id: item.id,
+        name: (await appPrompt("Item name", item.name)) || item.name,
+        unit: item.unit,
+        baseUnit: item.baseUnit,
+        minimumQuantityBase: Number(
+          await appPrompt(
+            `Minimum in ${item.baseUnit}`,
+            String(item.minimumQuantityBase),
+          ),
+        ),
+        purchaseCost: Number(
+          await appPrompt(
+            "Purchase cost per base unit",
+            String(item.purchaseCost),
+          ),
+        ),
+        active: await appConfirm("Keep this inventory item active?"),
+      });
+      await refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  return (
+    <Page>
+      <Head
+        title="Inventory"
+        subtitle="Every stock change is backed by a movement."
+        action={
+          <div className="actions">
+            <button
+              onClick={() => setView(view === "stock" ? "movements" : "stock")}
+            >
+              {view === "stock" ? (
+                <ScrollText size={16} aria-hidden="true" />
+              ) : (
+                <Boxes size={16} aria-hidden="true" />
+              )}
+              {view === "stock" ? "View movements" : "View stock"}
+            </button>
+            <button className="primary" onClick={add}>
+              <Plus size={17} aria-hidden="true" />
+              Item
+            </button>
+          </div>
+        }
+      />
+      <ErrorBanner message={error || moves.error} />
+      {view === "stock" ? (
+        <DataTable
+          heads={[
+            "Item",
+            "Unit",
+            "On hand",
+            "Minimum",
+            "Cost",
+            "State",
+            "Action",
+          ]}
+          rows={data.map((x) => [
+            x.name,
+            x.unit,
+            `${x.currentQuantityBase} ${x.baseUnit}`,
+            `${x.minimumQuantityBase} ${x.baseUnit}`,
+            <Money value={x.purchaseCost} />,
+            x.currentQuantityBase <= x.minimumQuantityBase ? (
+              <Status value="LOW" />
+            ) : (
+              <Status value="OK" />
+            ),
+            <div className="row-actions">
+              <button className="table-action" onClick={() => adjust(x)}>
+                <SlidersHorizontal size={15} aria-hidden="true" />
+                Adjust
+              </button>
+              <button className="table-action" onClick={() => void editItem(x)}>
+                <Pencil size={15} aria-hidden="true" />
+                Edit
+              </button>
+            </div>,
+          ])}
+        />
+      ) : (
+        <DataTable
+          heads={[
+            "Time",
+            "Item",
+            "Type",
+            "Change",
+            "Before",
+            "After",
+            "Actor",
+            "Note",
+          ]}
+          rows={moves.data.map((x) => [
+            new Date(x.createdAt).toLocaleString(),
+            x.itemName,
+            x.movementType,
+            x.quantityBase,
+            x.beforeQuantityBase,
+            x.afterQuantityBase,
+            x.actor,
+            x.note || "—",
+          ])}
+        />
+      )}
+    </Page>
+  );
+}
+function Purchases({ token }: { token: string }) {
+  const list = useData<PurchaseRow[]>(
+    useCallback(() => window.cashierOS.purchases(token), [token]),
+    [],
+  );
+  const stock = useData<InventoryRow[]>(
+    useCallback(() => window.cashierOS.inventory(token), [token]),
+    [],
+  );
+  async function add() {
+    if (!stock.data.length) {
+      await appAlert("Create an inventory item first.");
+      return;
+    }
+    const choice = await appPrompt(
+      `Inventory item name:\n${stock.data.map((x) => x.name).join(", ")}`,
+    );
+    const item = stock.data.find(
+      (x) => x.name.toLowerCase() === choice?.toLowerCase(),
+    );
+    if (!item) return await appAlert("Item not found");
+    const supplierName =
+      (await appPrompt("Supplier name", "Local supplier")) || "";
+    try {
+      await window.cashierOS.createPurchase(token, {
+        ...(supplierName ? { supplierName } : {}),
+        purchasedAt: new Date().toISOString(),
+        items: [
+          {
+            inventoryItemId: item.id,
+            quantityBase: Number(
+              await appPrompt(`Quantity in ${item.baseUnit}`, "1"),
+            ),
+            lineTotal: Number(
+              await appPrompt("Total cost for this line (IQD)", "0"),
+            ),
+          },
+        ],
+      });
+      await list.refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  return (
+    <Page>
+      <Head
+        title="Purchases"
+        subtitle="Receive stock and post its financial entry atomically."
+        action={
+          <div className="actions">
+            <button className="primary" onClick={add}>
+              <PackagePlus size={17} aria-hidden="true" />
+              Purchase
+            </button>
+          </div>
+        }
+      />
+      <ErrorBanner message={list.error || stock.error} />
+      <DataTable
+        heads={["Date", "Supplier", "Items", "Total", "Created by"]}
+        rows={list.data.map((x) => [
+          new Date(x.purchasedAt).toLocaleString(),
+          x.supplierName || "—",
+          x.itemCount,
+          <Money value={x.total} />,
+          x.actor,
+        ])}
+      />
+    </Page>
+  );
+}
+function Accounting({ token }: { token: string }) {
+  const load = useCallback(
+    () => window.cashierOS.accounting(token, range()),
+    [token],
+  );
+  const { data, error, refresh } = useData<AccountingData>(load, {
+    sales: 0,
+    service: 0,
+    purchases: 0,
+    expenses: 0,
+    cashIn: 0,
+    cashOut: 0,
+    result: 0,
+    transactions: [],
+  });
+  async function entry(type: "EXPENSE" | "CASH_IN" | "CASH_OUT") {
+    try {
+      await window.cashierOS.createCashEntry(token, {
+        type,
+        amount: Number(await appPrompt("Amount (IQD)", "0")),
+        description: (await appPrompt("Description")) || "",
+      });
+      await refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  return (
+    <Page>
+      <Head
+        title="Accounting"
+        subtitle="Restaurant cash and financial ledger for the last 30 days."
+        action={
+          <div className="actions">
+            <button onClick={() => entry("CASH_IN")}>
+              <ArrowDownToLine size={16} aria-hidden="true" />
+              Cash in
+            </button>
+            <button onClick={() => entry("CASH_OUT")}>
+              <ArrowUpFromLine size={16} aria-hidden="true" />
+              Cash out
+            </button>
+            <button className="primary" onClick={() => entry("EXPENSE")}>
+              <Plus size={17} aria-hidden="true" />
+              Expense
+            </button>
+          </div>
+        }
+      />
+      <ErrorBanner message={error} />
+      <div className="metric-grid">
+        <Metric label="Sales" value={<Money value={data.sales} />} />
+        <Metric label="Service" value={<Money value={data.service} />} />
+        <Metric label="Purchases" value={<Money value={data.purchases} />} />
+        <Metric label="Expenses" value={<Money value={data.expenses} />} />
+        <Metric
+          label="Estimated result"
+          value={<Money value={data.result} />}
+          tone={data.result >= 0 ? "green" : "red"}
+        />
+      </div>
+      <DataTable
+        heads={["Time", "Type", "Description", "Amount", "Actor"]}
+        rows={data.transactions.map((x) => [
+          new Date(x.createdAt).toLocaleString(),
+          <Status value={x.type} />,
+          x.description,
+          <Money value={x.amount} />,
+          x.actor,
+        ])}
+      />
+    </Page>
+  );
+}
+function Reports({ token }: { token: string }) {
+  const [reportRange, setReportRange] = useState(range());
+  const [label, setLabel] = useState("Last 30 days");
+  const load = useCallback(
+    () => window.cashierOS.report(token, reportRange),
+    [token, reportRange],
+  );
+  const { data, error } = useData<ReportData>(load, {
+    summary: { orders: 0, sales: 0, service: 0, averageOrder: 0 },
+    orders: [],
+    products: [],
+    categories: [],
+    inventory: [],
+    purchases: [],
+    shifts: [],
+    financial: [],
+  });
+  async function exportFile(format: "PDF" | "XLSX") {
+    try {
+      await window.cashierOS.exportReport(token, {
+        range: reportRange,
+        format,
+      });
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  function preset(days: number, name: string, offset = 0) {
+    const to = new Date();
+    to.setHours(24 - offset * 24, 0, 0, 0);
+    const from = new Date(to);
+    from.setDate(from.getDate() - days);
+    setReportRange({ from: from.toISOString(), toExclusive: to.toISOString() });
+    setLabel(name);
+  }
+  async function custom() {
+    const from = await appPrompt("From date (YYYY-MM-DD)");
+    const to = await appPrompt("To date (YYYY-MM-DD)");
+    if (!from || !to) return;
+    const end = new Date(`${to}T00:00:00`);
+    end.setDate(end.getDate() + 1);
+    setReportRange({
+      from: new Date(`${from}T00:00:00`).toISOString(),
+      toExclusive: end.toISOString(),
+    });
+    setLabel(`${from} – ${to}`);
+  }
+  return (
+    <Page>
+      <Head
+        title="Reports"
+        subtitle={`${label}. Exports contain structured management data.`}
+        action={
+          <div className="actions">
+            <button onClick={() => exportFile("PDF")}>
+              <FileText size={16} aria-hidden="true" />
+              Export PDF
+            </button>
+            <button className="primary" onClick={() => exportFile("XLSX")}>
+              <FileSpreadsheet size={16} aria-hidden="true" />
+              Export XLSX
+            </button>
+          </div>
+        }
+      />
+      <div className="report-presets">
+        <button onClick={() => preset(1, "Today")}>Today</button>
+        <button onClick={() => preset(1, "Yesterday", 1)}>Yesterday</button>
+        <button onClick={() => preset(7, "Last 7 days")}>7 days</button>
+        <button onClick={() => preset(30, "Last 30 days")}>30 days</button>
+        <button onClick={custom}>Custom</button>
+      </div>
+      <ErrorBanner message={error} />
+      <div className="metric-grid">
+        <Metric label="Orders" value={data.summary.orders} />
+        <Metric label="Sales" value={<Money value={data.summary.sales} />} />
+        <Metric
+          label="Service"
+          value={<Money value={data.summary.service} />}
+        />
+        <Metric
+          label="Average order"
+          value={<Money value={data.summary.averageOrder} />}
+        />
+      </div>
+      <h2 className="section-title">Product sales</h2>
+      <DataTable
+        heads={["Product", "Quantity", "Sales"]}
+        rows={data.products.map((x) => [
+          x.name,
+          x.quantity,
+          <Money value={x.sales} />,
+        ])}
+      />
+      <h2 className="section-title">Category sales</h2>
+      <DataTable
+        heads={["Category", "Quantity", "Sales"]}
+        rows={data.categories.map((x) => [
+          x.name,
+          x.quantity,
+          <Money value={x.sales} />,
+        ])}
+      />
+    </Page>
+  );
+}
+function Users({ token }: { token: string }) {
+  const load = useCallback(() => window.cashierOS.users(token), [token]);
+  const { data, error, refresh } = useData<UserRow[]>(load, []);
+  const [editing, setEditing] = useState<UserRow | "new" | null>(null);
+  const [permissionUser, setPermissionUser] = useState<UserRow | null>(null);
+  const [dialogError, setDialogError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function saveUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    const values = new FormData(event.currentTarget);
+    const password = String(values.get("password") || "");
+    const pin = String(values.get("pin") || "");
+    if (editing === "new" && !password && !pin) {
+      setDialogError("Enter a password or a 4–8 digit PIN for the new user.");
+      return;
+    }
+    setSaving(true);
+    setDialogError("");
+    try {
+      await window.cashierOS.saveUser(token, {
+        ...(editing === "new" ? {} : { id: editing.id }),
+        username: String(values.get("username")),
+        displayName: String(values.get("displayName")),
+        role: String(values.get("role")) as "ADMIN" | "CASHIER",
+        ...(password ? { password } : {}),
+        ...(pin ? { pin } : {}),
+        active: values.get("active") === "on",
+      });
+      await refresh();
+      setEditing(null);
+    } catch (e) {
+      setDialogError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function savePermissions(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!permissionUser) return;
+    const values = new FormData(event.currentTarget);
+    setSaving(true);
+    setDialogError("");
+    try {
+      await Promise.all(
+        userPermissions
+          .filter(
+            (permission) =>
+              (values.get(permission) === "on") !==
+              permissionUser.permissions.includes(permission),
+          )
+          .map((permission) =>
+            window.cashierOS.setUserPermission(
+              token,
+              permissionUser.id,
+              permission,
+              values.get(permission) === "on",
+            ),
+          ),
+      );
+      await refresh();
+      setPermissionUser(null);
+    } catch (e) {
+      setDialogError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  function closeDialog() {
+    if (saving) return;
+    setEditing(null);
+    setPermissionUser(null);
+    setDialogError("");
+  }
+  const selectedUser = editing === "new" ? null : editing;
+  return (
+    <Page>
+      <Head
+        title="Users & permissions"
+        subtitle="Role permissions are enforced in the main process."
+        action={
+          <div className="actions">
+            <button
+              className="primary"
+              onClick={() => {
+                setDialogError("");
+                setEditing("new");
+              }}
+            >
+              <Plus size={17} aria-hidden="true" />
+              User
+            </button>
+          </div>
+        }
+      />
+      <ErrorBanner message={error} />
+      <DataTable
+        heads={["Name", "Username", "Role", "Status", "Permissions", "Action"]}
+        rows={data.map((x) => [
+          x.displayName,
+          x.username,
+          <Status value={x.role} />,
+          <Status value={x.active ? "ACTIVE" : "DISABLED"} />,
+          x.permissions.length,
+          <div className="row-actions">
+            <button
+              className="table-action"
+              onClick={() => {
+                setDialogError("");
+                setEditing(x);
+              }}
+            >
+              <Pencil size={15} aria-hidden="true" />
+              Edit
+            </button>
+            <button
+              className="table-action"
+              onClick={() => {
+                setDialogError("");
+                setPermissionUser(x);
+              }}
+            >
+              <KeyRound size={15} aria-hidden="true" />
+              Permissions
+            </button>
+          </div>,
+        ])}
+      />
+      {editing && (
+        <div className="modal-backdrop">
+          <section className="modal" aria-modal="true" role="dialog">
+            <header>
+              <div>
+                <h2>{selectedUser ? "Edit user" : "Add user"}</h2>
+                <small>
+                  {selectedUser
+                    ? "Leave password and PIN blank to keep them unchanged."
+                    : "A password or PIN is required."}
+                </small>
+              </div>
+              <button
+                className="icon-button"
+                onClick={closeDialog}
+                aria-label="Close user editor"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            <form className="form-grid" onSubmit={saveUser}>
+              <label>
+                Display name
+                <input
+                  name="displayName"
+                  defaultValue={selectedUser?.displayName ?? ""}
+                  required
+                  autoFocus
+                />
+              </label>
+              <label>
+                Username
+                <input
+                  name="username"
+                  defaultValue={selectedUser?.username ?? ""}
+                  minLength={3}
+                  maxLength={50}
+                  required
+                />
+              </label>
+              <label>
+                Role
+                <select
+                  name="role"
+                  defaultValue={selectedUser?.role ?? "CASHIER"}
+                >
+                  <option value="CASHIER">Cashier</option>
+                  <option value="ADMIN">Administrator</option>
+                </select>
+              </label>
+              <label>
+                {selectedUser ? "New password (optional)" : "Password"}
+                <input
+                  name="password"
+                  type="password"
+                  minLength={8}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters"
+                />
+              </label>
+              <label>
+                {selectedUser ? "New PIN (optional)" : "PIN (optional)"}
+                <input
+                  name="pin"
+                  type="password"
+                  inputMode="numeric"
+                  pattern="[0-9]{4,8}"
+                  placeholder="4–8 digits"
+                />
+              </label>
+              <label className="check-row">
+                <input
+                  name="active"
+                  type="checkbox"
+                  defaultChecked={selectedUser?.active ?? true}
+                />
+                User can sign in
+              </label>
+              {dialogError && <p className="error">{dialogError}</p>}
+              <div className="modal-actions">
+                <button type="button" onClick={closeDialog} disabled={saving}>
+                  Cancel
+                </button>
+                <button className="primary" disabled={saving}>
+                  <Save size={17} aria-hidden="true" />
+                  {saving ? "Saving…" : "Save user"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {permissionUser && (
+        <div className="modal-backdrop">
+          <section className="modal" aria-modal="true" role="dialog">
+            <header>
+              <div>
+                <h2>User permissions</h2>
+                <small>{permissionUser.displayName}</small>
+              </div>
+              <button
+                className="icon-button"
+                onClick={closeDialog}
+                aria-label="Close permissions editor"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            <form className="form-grid" onSubmit={savePermissions}>
+              <div className="permission-grid">
+                {userPermissions.map((permission) => (
+                  <label className="check-row" key={permission}>
+                    <input
+                      type="checkbox"
+                      name={permission}
+                      defaultChecked={permissionUser.permissions.includes(
+                        permission,
+                      )}
+                    />
+                    <span>{permissionLabel(permission)}</span>
+                  </label>
+                ))}
+              </div>
+              {dialogError && <p className="error">{dialogError}</p>}
+              <div className="modal-actions">
+                <button type="button" onClick={closeDialog} disabled={saving}>
+                  Cancel
+                </button>
+                <button className="primary" disabled={saving}>
+                  <Save size={17} aria-hidden="true" />
+                  {saving ? "Saving…" : "Save permissions"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </Page>
+  );
+}
+
+const userPermissions = [
+  "pos.use",
+  "orders.read",
+  "orders.reprint",
+  "orders.void",
+  "shifts.use",
+  "menu.manage",
+  "inventory.manage",
+  "accounting.manage",
+  "reports.read",
+  "users.manage",
+  "printers.manage",
+  "logs.read",
+  "audit.read",
+  "backup.manage",
+  "settings.manage",
+];
+
+function permissionLabel(permission: string) {
+  const [module, action] = permission.split(".");
+  return `${module![0]!.toUpperCase()}${module!.slice(1)} — ${action!.replaceAll("_", " ")}`;
+}
+
+function Printers({ token }: { token: string }) {
+  const printers = useData<PrinterRow[]>(
+    useCallback(() => window.cashierOS.printers(token), [token]),
+    [],
+  );
+  const jobs = useData<PrintJobRow[]>(
+    useCallback(() => window.cashierOS.printJobs(token), [token]),
+    [],
+  );
+  async function add() {
+    const printerType = ((await appPrompt(
+      "Destination: CASHIER, KITCHEN, CAFE",
+      "CASHIER",
+    )) || "") as "CASHIER" | "KITCHEN" | "CAFE";
+    const connectionType = ((await appPrompt(
+      "Connection: WINDOWS or TCP",
+      "WINDOWS",
+    )) || "") as "WINDOWS" | "TCP";
+    try {
+      await window.cashierOS.savePrinter(token, {
+        name: (await appPrompt("Printer name", `${printerType} Printer`)) || "",
+        printerType,
+        connectionType,
+        connectionJson:
+          connectionType === "TCP"
+            ? JSON.stringify({
+                host: await appPrompt("IP address"),
+                port: 9100,
+              })
+            : JSON.stringify({
+                systemName: await appPrompt("Windows printer name"),
+              }),
+        active: true,
+      });
+      await printers.refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  async function retry(id: string) {
+    try {
+      await window.cashierOS.retryPrintJob(token, id);
+      await jobs.refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  async function testPrinter(id: string) {
+    try {
+      await window.cashierOS.testPrinter(token, id);
+      await appAlert("Test print sent successfully.");
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  return (
+    <Page>
+      <Head
+        title="Printers & queue"
+        subtitle="Customer, kitchen, and café jobs remain durable through failures."
+        action={
+          <div className="actions">
+            <button className="primary" onClick={add}>
+              <Plus size={17} aria-hidden="true" />
+              Printer
+            </button>
+          </div>
+        }
+      />
+      <ErrorBanner message={printers.error || jobs.error} />
+      <div className="printer-grid">
+        {printers.data.map((x) => (
+          <article className="metric" key={x.id}>
+            <small>{x.printerType}</small>
+            <strong>{x.name}</strong>
+            <span>
+              {x.connectionType} · {x.pending} queued · {x.failed} failed
+            </span>
+            <span>
+              Last success:{" "}
+              {x.lastSuccessfulPrintAt
+                ? new Date(x.lastSuccessfulPrintAt).toLocaleString()
+                : "Never"}
+            </span>
+            <button
+              className="table-action"
+              onClick={() => void testPrinter(x.id)}
+            >
+              <Printer size={15} aria-hidden="true" />
+              Test print
+            </button>
+          </article>
+        ))}
+      </div>
+      <h2 className="section-title">Print queue</h2>
+      <DataTable
+        heads={[
+          "Order",
+          "Destination",
+          "Job",
+          "Status",
+          "Attempts",
+          "Created",
+          "Action",
+        ]}
+        rows={jobs.data.map((x) => [
+          <>#{x.orderNumber}</>,
+          x.printerType,
+          x.jobType,
+          <Status value={x.status} />,
+          x.attemptCount,
+          new Date(x.createdAt).toLocaleString(),
+          x.status === "FAILED" ? (
+            <button className="table-action" onClick={() => retry(x.id)}>
+              <RefreshCw size={15} aria-hidden="true" />
+              Retry
+            </button>
+          ) : (
+            "—"
+          ),
+        ])}
+      />
+    </Page>
+  );
+}
+function Logs({ token, type }: { token: string; type: "audit" | "system" }) {
+  const load = useCallback(
+    () => window.cashierOS.logs(token, type),
+    [token, type],
+  );
+  const { data, error } = useData<LogRow[]>(load, []);
+  const [query, setQuery] = useState("");
+  const visible = data.filter((x) =>
+    `${x.timestamp} ${x.user ?? ""} ${x.event} ${x.module ?? ""} ${x.entityType ?? ""} ${x.entityId ?? ""} ${x.metadata}`
+      .toLowerCase()
+      .includes(query.toLowerCase()),
+  );
+  return (
+    <Page>
+      <Head
+        title={type === "audit" ? "Audit logs" : "System logs"}
+        subtitle={
+          type === "audit"
+            ? "Business-critical changes and actors."
+            : "Meaningful application interactions and operational events."
+        }
+      />
+      <ErrorBanner message={error} />
+      <label className="log-search">
+        Filter by user, date, module, action, event, order or entity
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Type to filter logs…"
+        />
+      </label>
+      <DataTable
+        heads={[
+          "Time",
+          "User",
+          "Event",
+          "Module / Entity",
+          "Entity ID",
+          "Metadata",
+        ]}
+        rows={visible.map((x) => [
+          new Date(x.timestamp).toLocaleString(),
+          x.user || "System",
+          x.event,
+          x.module || x.entityType || "—",
+          x.entityId || "—",
+          <code className="metadata">{x.metadata}</code>,
+        ])}
+      />
+    </Page>
+  );
+}
+function Backups({ token }: { token: string }) {
+  const load = useCallback(() => window.cashierOS.backups(token), [token]);
+  const { data, error, refresh } = useData<BackupRow[]>(load, []);
+  const [busy, setBusy] = useState(false);
+  async function create() {
+    setBusy(true);
+    try {
+      await window.cashierOS.createBackup(token);
+      await refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function restore() {
+    if (
+      !(await appConfirm(
+        "Restore a backup? cashierOS will first create an emergency backup, verify the selected archive, and restart.",
+      ))
+    )
+      return;
+    const adminSecret = await appPrompt(
+      "Enter your Admin password or PIN to authorize restore",
+    );
+    if (!adminSecret) return;
+    setBusy(true);
+    try {
+      await window.cashierOS.restoreBackup(token, adminSecret);
+    } catch (e) {
+      await appAlert(errorMessage(e));
+      setBusy(false);
+    }
+  }
+  async function usb() {
+    setBusy(true);
+    try {
+      await window.cashierOS.createUsbBackup(token);
+      await refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Page>
+      <Head
+        title="Backup & restore"
+        subtitle="Verified database and media snapshots stored locally."
+        action={
+          <div className="actions">
+            <button onClick={restore} disabled={busy}>
+              <RotateCcw size={16} aria-hidden="true" />
+              Restore backup
+            </button>
+            <button onClick={usb} disabled={busy}>
+              <Usb size={16} aria-hidden="true" />
+              Backup to USB
+            </button>
+            <button className="primary" onClick={create} disabled={busy}>
+              <DatabaseBackup size={16} aria-hidden="true" />
+              {busy ? "Verifying…" : "Create backup"}
+            </button>
+          </div>
+        }
+      />
+      <ErrorBanner message={error} />
+      <DataTable
+        heads={["Created", "Type", "Status", "Size", "Verified", "Path"]}
+        rows={data.map((x) => [
+          new Date(x.createdAt).toLocaleString(),
+          x.backupType,
+          <Status value={x.status} />,
+          x.sizeBytes ? `${(x.sizeBytes / 1024 / 1024).toFixed(2)} MB` : "—",
+          x.verifiedAt ? new Date(x.verifiedAt).toLocaleString() : "—",
+          x.path,
+        ])}
+      />
+    </Page>
+  );
+}
+function Settings({ token }: { token: string }) {
+  const load = useCallback(() => window.cashierOS.getSettings(token), [token]);
+  const { data, error, refresh } = useData<Record<string, unknown>>(load, {});
+  async function save(key: string, value: unknown) {
+    try {
+      await window.cashierOS.updateSetting(token, key, value);
+      await refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  const service = data["service"] as
+    { enabled: boolean; basisPoints: number } | undefined;
+  return (
+    <Page>
+      <Head
+        title="Restaurant settings"
+        subtitle="Changes are versioned and audited; paid orders keep their historical values."
+      />
+      <ErrorBanner message={error} />
+      <div className="settings-grid">
+        <Setting
+          label="Restaurant name"
+          value={String(data["restaurant.name"] ?? "")}
+          onSave={(v) => save("restaurant.name", v)}
+        />
+        <Setting
+          label="Receipt footer"
+          value={String(data["receipt.footer"] ?? "")}
+          onSave={(v) => save("receipt.footer", v)}
+        />
+        <Setting
+          label="Currency"
+          value={String(data["currency"] ?? "IQD")}
+          onSave={(v) => save("currency", v)}
+        />
+        <Setting
+          label="Service charge %"
+          value={String((service?.basisPoints ?? 0) / 100)}
+          onSave={(v) =>
+            save("service", {
+              enabled: Number(v) > 0,
+              basisPoints: Math.round(Number(v) * 100),
+            })
+          }
+        />
+        <Setting
+          label="Allow negative stock"
+          value={String(Boolean(data["inventory.allowNegative"]))}
+          onSave={(v) =>
+            save("inventory.allowNegative", v.toLowerCase() === "true")
+          }
+        />
+      </div>
+    </Page>
+  );
+}
+function Shifts({ token }: { token: string }) {
+  const load = useCallback(() => window.cashierOS.shifts(token), [token]);
+  const { data, error, refresh } = useData<ShiftRow[]>(load, []);
+  async function close(x: ShiftRow) {
+    try {
+      await window.cashierOS.closeShift(token, {
+        shiftId: x.id,
+        actualCash: Number(await appPrompt("Actual cash counted (IQD)", "0")),
+      });
+      await refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
+  return (
+    <Page>
+      <Head
+        title="Cashier shifts"
+        subtitle="Opening, expected, actual, and cash differences."
+      />
+      <ErrorBanner message={error} />
+      <DataTable
+        heads={[
+          "Cashier",
+          "Opened",
+          "Status",
+          "Opening",
+          "Expected",
+          "Actual",
+          "Difference",
+          "Action",
+        ]}
+        rows={data.map((x) => [
+          x.cashier,
+          new Date(x.openedAt).toLocaleString(),
+          <Status value={x.status} />,
+          <Money value={x.openingCash} />,
+          x.expectedCash === null ? "—" : <Money value={x.expectedCash} />,
+          x.actualCash === null ? "—" : <Money value={x.actualCash} />,
+          x.difference === null ? "—" : <Money value={x.difference} />,
+          x.status === "OPEN" ? (
+            <button className="table-action" onClick={() => close(x)}>
+              <LockKeyhole size={15} aria-hidden="true" />
+              Close shift
+            </button>
+          ) : (
+            "—"
+          ),
+        ])}
+      />
+    </Page>
+  );
+}
+function Page({ children }: { children: React.ReactNode }) {
+  return <section className="admin-page full">{children}</section>;
+}
+function Metric({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: React.ReactNode;
+  tone?: string;
+}) {
+  return (
+    <article className={`metric ${tone || ""}`}>
+      <small>{label}</small>
+      <strong>{value}</strong>
+    </article>
+  );
+}
+function Status({ value }: { value: string }) {
+  return (
+    <span className={`status ${value.toLowerCase()}`}>
+      {value.replaceAll("_", " ")}
+    </span>
+  );
+}
+function DataTable({
+  heads,
+  rows,
+}: {
+  heads: string[];
+  rows: React.ReactNode[][];
+}) {
+  return (
+    <div className="data-table">
+      <table>
+        <thead>
+          <tr>
+            {heads.map((x) => (
+              <th key={x}>{x}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i}>
+              {row.map((cell, j) => (
+                <td key={j}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!rows.length && (
+        <div className="empty">
+          <b>No records yet</b>
+          <span>New activity will appear here.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+function Setting({
+  label,
+  value,
+  onSave,
+}: {
+  label: string;
+  value: string;
+  onSave: (value: string) => void;
+}) {
+  const [current, setCurrent] = useState(value);
+  useEffect(() => setCurrent(value), [value]);
+  return (
+    <label className="setting">
+      <span>{label}</span>
+      <input value={current} onChange={(e) => setCurrent(e.target.value)} />
+      <button onClick={() => onSave(current)}>
+        <Save size={15} aria-hidden="true" />
+        Save
+      </button>
+    </label>
+  );
+}

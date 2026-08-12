@@ -1,0 +1,93 @@
+{
+  "name": "cashieros",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline-first restaurant point of sale",
+  "main": "out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build && npm run rebuild:electron",
+    "preview": "electron-vite preview",
+    "postinstall": "electron-rebuild -f -w better-sqlite3",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run rebuild:host && vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint . --max-warnings=0",
+    "rebuild:host": "npm rebuild better-sqlite3",
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
+    "package:win": "npm run build && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.0.2",
+    "adm-zip": "^0.6.0",
+    "better-sqlite3": "^12.2.0",
+    "electron-log": "^5.4.3",
+    "exceljs": "^4.4.0",
+    "lucide-react": "^1.31.0",
+    "pdfkit": "^0.19.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "sharp": "^0.35.3",
+    "zod": "^4.0.17"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.0",
+    "@eslint/js": "^9.33.0",
+    "@types/adm-zip": "^0.5.8",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.2.1",
+    "@types/pdfkit": "^0.17.6",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^43.3.0",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^4.0.0",
+    "eslint": "^9.33.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "prettier": "^3.9.6",
+    "typescript": "^5.9.2",
+    "typescript-eslint": "^8.39.1",
+    "vite": "^7.1.2",
+    "vitest": "^3.2.4"
+  },
+  "build": {
+    "appId": "com.cashieros.desktop",
+    "productName": "cashierOS",
+    "icon": "image-round.png",
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**",
+      "node_modules/sharp/**"
+    ],
+    "files": [
+      "out/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "image-round.png",
+        "to": "logo.png"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "cashierOS-${version}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "allowScripts": {
+    "electron@43.3.0": true,
+    "better-sqlite3@12.11.1": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  }
+}
