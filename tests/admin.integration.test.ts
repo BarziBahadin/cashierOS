@@ -160,6 +160,7 @@ describe("administration transactions", () => {
       user,
     );
     expect(admin.recipe(productId)[0]!.quantityBase).toBe(2);
+    expect(() => admin.deleteInventory(itemId, user)).toThrow(/recipes/);
     admin.adjustInventory(
       { itemId, quantityBase: 10, type: "MANUAL_IN", note: "Opening count" },
       user,
@@ -183,5 +184,58 @@ describe("administration transactions", () => {
       new SqliteUserRepository(appDb.connection, identity).permissions(user.id),
     ).not.toContain("settings.manage");
     expect(admin.logs("audit").length).toBeGreaterThanOrEqual(6);
+  });
+  it("allows stock adjustments for inactive inventory items", () => {
+    const itemId = admin.saveInventory(
+      {
+        name: "Seasonal syrup",
+        unit: "bottle",
+        baseUnit: "piece",
+        minimumQuantityBase: 1,
+        purchaseCost: 2_000,
+        active: false,
+      },
+      user,
+    );
+
+    admin.adjustInventory(
+      {
+        itemId,
+        quantityBase: 4,
+        type: "MANUAL_IN",
+        note: "Opening count",
+      },
+      user,
+    );
+
+    const item = admin.inventory().find((row) => row.id === itemId);
+    expect(item).toMatchObject({ active: false, currentQuantityBase: 4 });
+    expect(() => admin.deleteInventory(itemId, user)).toThrow(/stock to zero/);
+    expect(admin.movements()[0]).toMatchObject({
+      movementType: "MANUAL_IN",
+      beforeQuantityBase: 0,
+      afterQuantityBase: 4,
+    });
+  });
+  it("soft-deletes an unused zero-stock inventory item", () => {
+    const itemId = admin.saveInventory(
+      {
+        name: "Old packaging",
+        unit: "piece",
+        baseUnit: "piece",
+        minimumQuantityBase: 0,
+        purchaseCost: 0,
+        active: true,
+      },
+      user,
+    );
+
+    admin.deleteInventory(itemId, user);
+
+    expect(admin.inventory()).toHaveLength(0);
+    expect(admin.logs("audit")[0]).toMatchObject({
+      event: "INVENTORY_ITEM_DELETED",
+      entityId: itemId,
+    });
   });
 });

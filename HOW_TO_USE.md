@@ -305,53 +305,178 @@ support; the Windows and web receipt layouts use system fonts.
 
 ## 13. Inventory and recipes
 
+The inventory system tracks ingredients and supplies rather than finished menu
+products. Three kinds of records work together:
+
+- **Inventory item:** Something the restaurant owns and consumes, such as chicken,
+  bread, cheese, milk, coffee beans, or cups. It stores the current stock, measuring
+  unit, low-stock level, latest purchase cost, and active status.
+- **Menu item:** Something sold to a customer, such as a Chicken Burger, Latte, Pizza,
+  or Tea. It has a selling price but does not hold stock directly.
+- **Recipe:** Connects a menu item to the inventory ingredients it consumes. A menu
+  item without a recipe can still be sold, but its sale does not deduct inventory.
+
+Example relationship:
+
+```text
+Chicken Burger
+├── Chicken: 150,000 mg
+├── Bread: 1 piece
+└── Cheese: 1 piece
+```
+
 ### Add an inventory item
 
 1. Open **Inventory**.
 2. Select **Item**.
-3. Enter the ingredient name.
-4. Enter a unit such as `kg`, `g`, `liter`, `ml`, `piece`, `box`, or `bottle`.
-5. Enter the minimum quantity and cost in the requested base unit.
+3. Enter the ingredient or supply name.
+4. Select `kg`, `g`, `liter`, `ml`, `piece`, `box`, or `bottle` from the unit
+   dropdown.
+5. Enter the low-stock level in the displayed base unit.
+6. Enter the purchase cost in IQD if it is already known.
+7. Keep **Item is active** selected and choose **Save item**.
 
-Weight is stored in `mg`, volume in `ml`, and countable products in `piece` base units.
+A new inventory item starts with a current stock balance of zero. Creating or editing
+the item does not receive stock. Use **Purchases** or **Adjust** to add a quantity.
+
+### Units and base units
+
+All stock calculations use integer base units:
+
+| Selected unit | Stored base unit |
+| ------------- | ---------------- |
+| `kg`          | `mg`             |
+| `g`           | `mg`             |
+| `liter`       | `ml`             |
+| `ml`          | `ml`             |
+| `piece`       | `piece`          |
+| `box`         | `piece`          |
+| `bottle`      | `piece`          |
+
+For example, 2 kg of chicken is entered and stored as `2,000,000 mg`. This prevents
+floating-point quantity errors. cashierOS does not currently convert boxes or bottles
+into a configurable number of pieces.
+
+### Current balance and movement history
+
+The Inventory table shows the current balance. Every quantity change also creates a
+permanent inventory movement containing:
+
+- Movement type and signed quantity
+- Balance before and after the change
+- Related order, purchase, or adjustment
+- User, date, and time
+- An adjustment reason when applicable
+
+Select **View movements** to inspect this history. A typical item may show:
+
+```text
+PURCHASE    +5,000,000    0 → 5,000,000
+SALE          -300,000    5,000,000 → 4,700,000
+WASTE          -50,000    4,700,000 → 4,650,000
+RETURN         +150,000    4,650,000 → 4,800,000
+```
 
 ### Adjust stock
 
-Select **Adjust** and choose a movement type:
+Select **Adjust** beside an inventory item. Complete the adjustment type, quantity, and
+reason in the popup form:
 
 - `MANUAL_IN`: Add stock.
 - `MANUAL_OUT`: Remove stock.
 - `WASTE`: Record wasted stock.
-- `CORRECTION`: Correct an inaccurate balance.
+- `CORRECTION`: Add a positive correction.
 
 Enter the quantity in the item's base unit and add a useful reason. Every adjustment is
 saved as a stock movement rather than silently replacing the balance.
 
-Use **View movements** to inspect the stock ledger. Use **Edit** to change the item's
-name, minimum level, cost, or active status.
+`CORRECTION` currently adds the entered quantity; it does not set the balance to a new
+number. Use `MANUAL_OUT` for a downward correction. Manual removals and waste cannot
+make the balance negative.
+
+Use **Edit** to change the item's name, unit, minimum level, cost, or active status.
+
+### Low-stock warnings
+
+An active item is considered low when:
+
+```text
+current stock <= low-stock level
+```
+
+Low stock appears on the Inventory screen and contributes to the Dashboard low-stock
+count. It is a warning only: it does not automatically change related menu items to
+**Out of stock**. Menu availability is controlled separately.
+
+### Delete an inventory item
+
+Use **Delete** to remove an unused item from the active inventory list. The item must
+have a zero balance and must first be removed from every product recipe. Historical
+purchase, movement, and audit records are retained.
 
 ### Add a recipe
 
 1. Create the inventory ingredients first.
 2. Open **Menu**.
 3. Select **Recipe** beside a product.
-4. Enter ingredients as `Ingredient:quantity`, separated by commas.
+4. Select an ingredient from the dropdown in the first row.
+5. Enter the quantity required for one menu item in that ingredient's base unit.
+6. Select **Add ingredient** for every additional ingredient.
+7. Use the trash button to remove an unwanted row.
+8. Select **Save recipe**.
 
-Example:
+Each ingredient can appear only once in a recipe. Saving replaces the product's
+previous recipe. Saving with no ingredient rows means that future sales of the product
+will not deduct inventory.
+
+Example recipe form:
 
 ```text
-Chicken:150000, Bread:1, Cheese:1
+Ingredient: Chicken    Quantity: 150,000 mg
+Ingredient: Bread      Quantity: 1 piece
+Ingredient: Cheese     Quantity: 1 piece
 ```
 
-Quantities use each inventory item's base unit. When the product is sold, the recipe
-quantity is multiplied by the sold quantity and deducted from stock.
+### Inventory deduction during a sale
 
-Negative stock is rejected by default. It can be enabled from **Settings**, but this is
-not recommended for normal operation.
+Stock is not reserved or deducted when an item is added to the cart. It is checked and
+deducted only when payment completes. For every recipe ingredient:
+
+```text
+stock deduction = recipe quantity × menu-item quantity sold
+```
+
+Selling two Chicken Burgers from the example recipe consumes:
+
+```text
+Chicken: 150,000 × 2 = 300,000 mg
+Bread:   1 × 2       = 2 pieces
+Cheese:  1 × 2       = 2 pieces
+```
+
+The order, payment, accounting entries, inventory deductions, audit record, and initial
+print jobs are saved in one transaction. If any required ingredient is insufficient,
+the entire checkout is rejected and nothing is partially saved.
+
+Negative stock is rejected by default. **Settings → Allow negative stock** can permit
+negative balances for recipe deductions during sales, but this is not recommended for
+normal operation. The setting does not allow manual removals or waste to create a
+negative balance.
+
+### Voided sales and inventory returns
+
+Voiding a paid order returns exactly what the original sale consumed and creates
+positive `RETURN` movements. cashierOS saves the original recipe usage with the order,
+so editing the product recipe later does not change the quantities returned by a void.
+
+For example, if a three-burger order consumed `450,000 mg` of chicken and `3` pieces of
+bread, voiding that order returns those exact quantities and also creates the financial
+refund.
 
 ## 14. Purchases
 
-Purchases add stock and post a matching financial record in one transaction.
+Purchases represent stock that has already been bought and received. They increase
+inventory and post a matching financial purchase record in one transaction.
 
 1. Create the inventory item first.
 2. Open **Purchases**.
@@ -361,7 +486,87 @@ Purchases add stock and post a matching financial record in one transaction.
 6. Enter the quantity in the item's base unit.
 7. Enter the total line cost in IQD.
 
-The purchase appears in purchase history, inventory movements, and accounting.
+The current Purchases screen records one inventory item per purchase. The application
+service can support multi-line purchases in a future interface.
+
+### Purchase example
+
+Suppose the restaurant buys 5 kg of chicken for 50,000 IQD. Because chicken stock is
+stored in milligrams, enter:
+
+```text
+Inventory item: Chicken
+Quantity:       5,000,000 mg
+Line total:     50,000 IQD
+Supplier:       Local supplier
+```
+
+Saving the purchase performs all these operations together:
+
+```text
+Chicken stock:       0 → 5,000,000 mg
+Inventory movement:  PURCHASE +5,000,000 mg
+Purchase history:    Local supplier, 50,000 IQD
+Accounting entry:    PURCHASE 50,000 IQD
+Latest chicken cost: 10,000 IQD per kg
+```
+
+If any part fails, none of the purchase is saved.
+
+### Purchase-cost calculation
+
+The purchase total and received quantity update the item's latest purchase cost:
+
+| Selected unit               | Calculated cost     |
+| --------------------------- | ------------------- |
+| `kg`                        | Cost per kilogram   |
+| `g`                         | Cost per gram       |
+| `liter`                     | Cost per liter      |
+| `ml`                        | Cost per ml         |
+| `piece`, `box`, or `bottle` | Cost per base piece |
+
+For example, `50,000 IQD ÷ 5 kg` produces a latest purchase cost of `10,000 IQD per
+kg`.
+
+The stored purchase cost is the latest calculated cost, not a weighted historical
+average. cashierOS does not currently calculate cost of goods sold, profit per menu
+item, supplier debt, unpaid invoices, or configurable box/bottle conversions. The full
+purchase amount is recorded in accounting when the stock is received.
+
+### Complete inventory example
+
+```text
+1. Create Chicken
+   Current stock = 0 mg
+
+2. Purchase 5 kg for 50,000 IQD
+   Current stock = 5,000,000 mg
+   Accounting purchase = 50,000 IQD
+
+3. Add Chicken to the Chicken Burger recipe
+   Chicken required = 150,000 mg per burger
+
+4. Sell 3 burgers
+   Sale deduction = 450,000 mg
+   Current stock = 4,550,000 mg
+
+5. Record 50,000 mg as waste
+   Current stock = 4,500,000 mg
+
+6. Void the three-burger order
+   Inventory return = 450,000 mg
+   Final stock = 4,950,000 mg
+```
+
+The core rules are:
+
+```text
+Purchases and positive adjustments increase inventory.
+Recipes and completed sales decrease inventory.
+Waste and manual removals decrease inventory.
+Voided sales return the original inventory usage.
+Every quantity change creates a permanent movement record.
+```
 
 ## 15. Accounting
 

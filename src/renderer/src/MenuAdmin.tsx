@@ -8,11 +8,20 @@ import {
   PackageX,
   Pencil,
   Plus,
+  Save,
+  Trash2,
   X,
 } from "lucide-react";
 import type { InventoryRow, MenuSnapshot, Product } from "../../shared/domain";
 import { appAlert, appConfirm, appPrompt } from "./dialogs";
 import { errorMessage, formatIQD } from "./lib";
+
+type RecipeDraftRow = {
+  key: number;
+  inventoryItemId: string;
+  quantityBase: string;
+};
+let nextRecipeRowKey = 1;
 
 export function MenuAdmin({
   token,
@@ -27,7 +36,17 @@ export function MenuAdmin({
   });
   const [stock, setStock] = useState<InventoryRow[]>([]);
   const [error, setError] = useState("");
-  const [mode, setMode] = useState<"list" | "category" | "product">("list");
+  const [mode, setMode] = useState<"list" | "category">("list");
+  const [editingProduct, setEditingProduct] = useState<Product | "new" | null>(
+    null,
+  );
+  const [productError, setProductError] = useState("");
+  const [productSaving, setProductSaving] = useState(false);
+  const [recipeProduct, setRecipeProduct] = useState<Product | null>(null);
+  const [recipeRows, setRecipeRows] = useState<RecipeDraftRow[]>([]);
+  const [recipeError, setRecipeError] = useState("");
+  const [recipeLoading, setRecipeLoading] = useState(false);
+  const [recipeSaving, setRecipeSaving] = useState(false);
   async function load() {
     try {
       const [m, i] = await Promise.all([
@@ -60,25 +79,41 @@ export function MenuAdmin({
       setError(errorMessage(e));
     }
   }
-  async function product(event: FormEvent<HTMLFormElement>) {
+  const selectedProduct = editingProduct === "new" ? null : editingProduct;
+  function openProductEditor(product: Product | "new") {
+    setProductError("");
+    setEditingProduct(product);
+  }
+  function closeProductEditor() {
+    if (productSaving) return;
+    setEditingProduct(null);
+    setProductError("");
+  }
+  async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const d = new FormData(event.currentTarget);
+    setProductSaving(true);
+    setProductError("");
     try {
       await window.cashierOS.saveProduct(token, {
+        ...(selectedProduct ? { id: selectedProduct.id } : {}),
         categoryId: String(d.get("category")),
         name: String(d.get("name")),
+        nameAr: selectedProduct?.nameAr ?? "",
         nameKu: String(d.get("nameKu") || ""),
         price: Number(d.get("price")),
         destination: d.get("destination") as "KITCHEN" | "CAFE",
         displayOrder: Number(d.get("order")),
-        active: true,
-        available: true,
+        active: d.get("active") === "on",
+        available: d.get("available") === "on",
       });
-      setMode("list");
+      setEditingProduct(null);
       await load();
       onChanged();
     } catch (e) {
-      setError(errorMessage(e));
+      setProductError(errorMessage(e));
+    } finally {
+      setProductSaving(false);
     }
   }
   async function image(product: Product, event: ChangeEvent<HTMLInputElement>) {
@@ -96,34 +131,99 @@ export function MenuAdmin({
       await appAlert(errorMessage(e));
     }
   }
-  async function recipe(product: Product) {
+  async function openRecipe(product: Product) {
     if (!stock.length)
       return await appAlert("Create inventory ingredients first.");
-    const current = await window.cashierOS.recipe(token, product.id);
-    const example =
-      current.map((x) => `${x.inventoryName}:${x.quantityBase}`).join(", ") ||
-      `${stock[0]!.name}:1`;
-    const raw = await appPrompt(
-      `Recipe as Ingredient:base quantity, separated by commas.\nAvailable: ${stock.map((x) => `${x.name} (${x.baseUnit})`).join(", ")}`,
-      example,
-    );
-    if (raw === null) return;
+    setRecipeProduct(product);
+    setRecipeRows([]);
+    setRecipeError("");
+    setRecipeLoading(true);
     try {
-      const items = raw
-        .split(",")
-        .filter(Boolean)
-        .map((part) => {
-          const [name, quantity] = part.split(":").map((x) => x.trim());
-          const item = stock.find(
-            (x) => x.name.toLowerCase() === name?.toLowerCase(),
-          );
-          if (!item) throw new Error(`Unknown ingredient: ${name}`);
-          return { inventoryItemId: item.id, quantityBase: Number(quantity) };
-        });
-      await window.cashierOS.saveRecipe(token, product.id, items);
-      await appAlert("Recipe saved.");
+      const current = await window.cashierOS.recipe(token, product.id);
+      setRecipeRows(
+        current.length
+          ? current.map((item) => ({
+              key: nextRecipeRowKey++,
+              inventoryItemId: item.inventoryItemId,
+              quantityBase: String(item.quantityBase),
+            }))
+          : [
+              {
+                key: nextRecipeRowKey++,
+                inventoryItemId: stock[0]!.id,
+                quantityBase: "1",
+              },
+            ],
+      );
     } catch (e) {
-      await appAlert(errorMessage(e));
+      setRecipeError(errorMessage(e));
+    } finally {
+      setRecipeLoading(false);
+    }
+  }
+  function closeRecipe() {
+    if (recipeSaving) return;
+    setRecipeProduct(null);
+    setRecipeRows([]);
+    setRecipeError("");
+  }
+  function addRecipeRow() {
+    const used = new Set(recipeRows.map((row) => row.inventoryItemId));
+    const nextItem = stock.find((item) => !used.has(item.id)) ?? stock[0];
+    if (!nextItem) return;
+    setRecipeRows((rows) => [
+      ...rows,
+      {
+        key: nextRecipeRowKey++,
+        inventoryItemId: nextItem.id,
+        quantityBase: "1",
+      },
+    ]);
+  }
+  function updateRecipeRow(
+    key: number,
+    field: "inventoryItemId" | "quantityBase",
+    value: string,
+  ) {
+    setRecipeRows((rows) =>
+      rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)),
+    );
+  }
+  async function saveRecipe(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!recipeProduct) return;
+    const ingredientIds = recipeRows.map((row) => row.inventoryItemId);
+    if (new Set(ingredientIds).size !== ingredientIds.length) {
+      setRecipeError("Each ingredient can only appear once in a recipe.");
+      return;
+    }
+    const items = recipeRows.map((row) => ({
+      inventoryItemId: row.inventoryItemId,
+      quantityBase: Number(row.quantityBase),
+    }));
+    if (
+      items.some(
+        (item) =>
+          !Number.isSafeInteger(item.quantityBase) || item.quantityBase <= 0,
+      )
+    ) {
+      setRecipeError(
+        "Every ingredient quantity must be a positive whole number.",
+      );
+      return;
+    }
+    setRecipeSaving(true);
+    setRecipeError("");
+    try {
+      await window.cashierOS.saveRecipe(token, recipeProduct.id, items);
+      setRecipeProduct(null);
+      setRecipeRows([]);
+      await load();
+      onChanged();
+    } catch (e) {
+      setRecipeError(errorMessage(e));
+    } finally {
+      setRecipeSaving(false);
     }
   }
   async function toggle(product: Product, field: "active" | "available") {
@@ -140,38 +240,6 @@ export function MenuAdmin({
         active: field === "active" ? !product.active : product.active,
         available:
           field === "available" ? !product.available : product.available,
-      });
-      await load();
-      onChanged();
-    } catch (e) {
-      await appAlert(errorMessage(e));
-    }
-  }
-  async function edit(product: Product) {
-    const name = await appPrompt("Product name", product.name);
-    if (!name) return;
-    const price = Number(await appPrompt("Price (IQD)", String(product.price)));
-    const nameKu = await appPrompt(
-      "Kurdish name (Sorani)",
-      product.nameKu ?? "",
-    );
-    try {
-      await window.cashierOS.saveProduct(token, {
-        id: product.id,
-        categoryId: product.categoryId,
-        name,
-        nameAr: product.nameAr ?? "",
-        nameKu: nameKu ?? product.nameKu ?? "",
-        price,
-        destination: ((await appPrompt(
-          "Station: KITCHEN or CAFE",
-          product.destination,
-        )) || product.destination) as "KITCHEN" | "CAFE",
-        displayOrder: Number(
-          await appPrompt("Display order", String(product.displayOrder)),
-        ),
-        active: product.active,
-        available: product.available,
       });
       await load();
       onChanged();
@@ -224,7 +292,7 @@ export function MenuAdmin({
           </button>
           <button
             className="primary"
-            onClick={() => setMode("product")}
+            onClick={() => openProductEditor("new")}
             disabled={!menu.categories.length}
           >
             <Plus size={17} aria-hidden="true" />
@@ -257,20 +325,40 @@ export function MenuAdmin({
           </form>
         </Editor>
       )}
-      {mode === "product" && (
-        <Editor title="New menu item" onCancel={() => setMode("list")}>
-          <form onSubmit={product} className="form-grid">
+      {editingProduct && (
+        <Editor
+          title={selectedProduct ? "Edit menu item" : "New menu item"}
+          onCancel={closeProductEditor}
+        >
+          <form onSubmit={saveProduct} className="form-grid">
             <label>
               Name
-              <input name="name" required autoFocus />
+              <input
+                name="name"
+                defaultValue={selectedProduct?.name ?? ""}
+                maxLength={120}
+                required
+                autoFocus
+              />
             </label>
             <label>
               Kurdish name (Sorani) <small>optional</small>
-              <input name="nameKu" lang="ckb" dir="rtl" />
+              <input
+                name="nameKu"
+                lang="ckb"
+                dir="rtl"
+                defaultValue={selectedProduct?.nameKu ?? ""}
+                maxLength={120}
+              />
             </label>
             <label>
               Category
-              <select name="category">
+              <select
+                name="category"
+                defaultValue={
+                  selectedProduct?.categoryId ?? menu.categories[0]?.id
+                }
+              >
                 {menu.categories.map((c) => (
                   <option value={c.id} key={c.id}>
                     {c.name}
@@ -280,13 +368,23 @@ export function MenuAdmin({
             </label>
             <label>
               Price (IQD)
-              <input name="price" type="number" min="0" step="1" required />
+              <input
+                name="price"
+                type="number"
+                min="0"
+                step="1"
+                defaultValue={selectedProduct?.price ?? 0}
+                required
+              />
             </label>
             <label>
               Preparation station
-              <select name="destination">
-                <option>KITCHEN</option>
-                <option>CAFE</option>
+              <select
+                name="destination"
+                defaultValue={selectedProduct?.destination ?? "KITCHEN"}
+              >
+                <option value="KITCHEN">Kitchen</option>
+                <option value="CAFE">Cafe</option>
               </select>
             </label>
             <label>
@@ -295,10 +393,43 @@ export function MenuAdmin({
                 name="order"
                 type="number"
                 min="0"
-                defaultValue={menu.products.length}
+                step="1"
+                defaultValue={
+                  selectedProduct?.displayOrder ?? menu.products.length
+                }
+                required
               />
             </label>
-            <button className="primary">Save menu item</button>
+            <label className="check-row">
+              <input
+                name="available"
+                type="checkbox"
+                defaultChecked={selectedProduct?.available ?? true}
+              />
+              Available for sale
+            </label>
+            <label className="check-row">
+              <input
+                name="active"
+                type="checkbox"
+                defaultChecked={selectedProduct?.active ?? true}
+              />
+              Visible on the menu
+            </label>
+            {productError && <p className="error">{productError}</p>}
+            <div className="modal-actions">
+              <button
+                type="button"
+                onClick={closeProductEditor}
+                disabled={productSaving}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={productSaving}>
+                <Save size={17} aria-hidden="true" />
+                {productSaving ? "Saving…" : "Save menu item"}
+              </button>
+            </div>
           </form>
         </Editor>
       )}
@@ -338,14 +469,14 @@ export function MenuAdmin({
                   <div className="row-actions">
                     <button
                       className="table-action"
-                      onClick={() => void recipe(p)}
+                      onClick={() => void openRecipe(p)}
                     >
                       <ChefHat size={15} aria-hidden="true" />
                       Recipe
                     </button>
                     <button
                       className="table-action"
-                      onClick={() => void edit(p)}
+                      onClick={() => openProductEditor(p)}
                     >
                       <Pencil size={15} aria-hidden="true" />
                       Edit
@@ -394,6 +525,137 @@ export function MenuAdmin({
           </div>
         )}
       </div>
+      {recipeProduct && (
+        <div className="modal-backdrop">
+          <section
+            className="modal recipe-modal"
+            aria-modal="true"
+            role="dialog"
+          >
+            <header>
+              <div>
+                <h2>Recipe</h2>
+                <small>{recipeProduct.name}</small>
+              </div>
+              <button
+                className="icon-button"
+                onClick={closeRecipe}
+                aria-label="Close recipe editor"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            <form className="form-grid" onSubmit={saveRecipe}>
+              <div className="recipe-heading">
+                <div>
+                  <b>Ingredients</b>
+                  <small>
+                    {" "}
+                    Quantity is entered in each ingredient's base unit.
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  onClick={addRecipeRow}
+                  disabled={recipeLoading}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  Add ingredient
+                </button>
+              </div>
+              {recipeLoading ? (
+                <p className="muted">Loading recipe…</p>
+              ) : (
+                <div className="recipe-rows">
+                  {recipeRows.map((row) => {
+                    const item = stock.find(
+                      (candidate) => candidate.id === row.inventoryItemId,
+                    );
+                    return (
+                      <div className="recipe-row" key={row.key}>
+                        <label>
+                          Ingredient
+                          <select
+                            value={row.inventoryItemId}
+                            onChange={(event) =>
+                              updateRecipeRow(
+                                row.key,
+                                "inventoryItemId",
+                                event.target.value,
+                              )
+                            }
+                          >
+                            {stock.map((ingredient) => (
+                              <option value={ingredient.id} key={ingredient.id}>
+                                {ingredient.name}
+                                {ingredient.active ? "" : " (inactive)"}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Quantity ({item?.baseUnit ?? "base unit"})
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={row.quantityBase}
+                            onChange={(event) =>
+                              updateRecipeRow(
+                                row.key,
+                                "quantityBase",
+                                event.target.value,
+                              )
+                            }
+                            required
+                          />
+                        </label>
+                        <button
+                          className="icon-button recipe-remove"
+                          type="button"
+                          onClick={() =>
+                            setRecipeRows((rows) =>
+                              rows.filter(
+                                (candidate) => candidate.key !== row.key,
+                              ),
+                            )
+                          }
+                          aria-label={`Remove ${item?.name ?? "ingredient"}`}
+                        >
+                          <Trash2 size={18} aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {!recipeRows.length && (
+                    <div className="empty recipe-empty">
+                      <b>No ingredients</b>
+                      <span>This product will not deduct inventory.</span>
+                    </div>
+                  )}
+                </div>
+              )}
+              {recipeError && <p className="error">{recipeError}</p>}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  onClick={closeRecipe}
+                  disabled={recipeSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="primary"
+                  disabled={recipeLoading || recipeSaving}
+                >
+                  <Save size={17} aria-hidden="true" />
+                  {recipeSaving ? "Saving…" : "Save recipe"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </section>
   );
 }

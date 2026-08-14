@@ -646,6 +646,54 @@ button svg,
   font-weight: 400;
   color: var(--muted);
 }
+.recipe-modal {
+  width: min(720px, calc(100vw - 48px));
+}
+.recipe-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.recipe-heading > div {
+  display: grid;
+  gap: 4px;
+}
+.recipe-heading > button {
+  min-height: 40px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+  font-weight: 700;
+}
+.recipe-rows {
+  display: grid;
+  gap: 12px;
+}
+.recipe-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) minmax(150px, 1fr) 42px;
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f9f8f3;
+}
+.recipe-row .recipe-remove {
+  width: 42px;
+  height: 50px;
+  color: var(--red);
+}
+.recipe-empty {
+  min-height: 110px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
 .form-grid .check-row {
   display: flex;
   align-items: center;
@@ -957,6 +1005,11 @@ button svg,
   gap: 3px;
   padding: 14px 0;
   overflow: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.app-sidebar nav::-webkit-scrollbar {
+  display: none;
 }
 .app-sidebar nav button {
   min-height: 48px;

@@ -156,6 +156,46 @@ export class AdminService {
       .immediate();
     return id;
   }
+  deleteInventory(itemId: string, user: SessionUser): void {
+    const stamp = now();
+    this.db
+      .transaction(() => {
+        const item = this.db
+          .prepare(
+            "SELECT name,current_quantity_base currentQuantityBase FROM inventory_items WHERE id=? AND deleted_at IS NULL",
+          )
+          .get(itemId) as
+          { name: string; currentQuantityBase: number } | undefined;
+        if (!item) throw new Error("Inventory item not found");
+        if (item.currentQuantityBase !== 0)
+          throw new Error("Set this item's stock to zero before deleting it");
+        const recipeCount = (
+          this.db
+            .prepare(
+              "SELECT count(*) value FROM product_recipe_items WHERE inventory_item_id=?",
+            )
+            .get(itemId) as { value: number }
+        ).value;
+        if (recipeCount > 0)
+          throw new Error(
+            "Remove this item from all product recipes before deleting it",
+          );
+        this.db
+          .prepare(
+            "UPDATE inventory_items SET active=0,deleted_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?",
+          )
+          .run(stamp, stamp, user.id, itemId);
+        this.audit(
+          user,
+          "INVENTORY_ITEM_DELETED",
+          "inventory_item",
+          itemId,
+          { name: item.name },
+          stamp,
+        );
+      })
+      .immediate();
+  }
   adjustInventory(
     input: {
       itemId: string;
@@ -171,7 +211,7 @@ export class AdminService {
       .transaction(() => {
         const row = this.db
           .prepare(
-            "SELECT current_quantity_base value FROM inventory_items WHERE id=? AND active=1",
+            "SELECT current_quantity_base value FROM inventory_items WHERE id=? AND deleted_at IS NULL",
           )
           .get(input.itemId) as { value: number } | undefined;
         if (!row) throw new Error("Inventory item not found");

@@ -151,6 +151,7 @@ export interface CashierApi {
       active: boolean;
     },
   ): Promise<UUID>;
+  deleteInventory(token: string, itemId: UUID): Promise<void>;
   adjustInventory(
     token: string,
     input: {

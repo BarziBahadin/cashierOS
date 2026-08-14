@@ -26,6 +26,8 @@ const api: CashierApi = {
   movements: (token) => ipcRenderer.invoke("movements", token),
   saveInventory: (token, input) =>
     ipcRenderer.invoke("saveInventory", token, input),
+  deleteInventory: (token, itemId) =>
+    ipcRenderer.invoke("deleteInventory", token, itemId),
   adjustInventory: (token, input) =>
     ipcRenderer.invoke("adjustInventory", token, input),
   purchases: (token) => ipcRenderer.invoke("purchases", token),

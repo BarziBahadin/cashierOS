@@ -18,6 +18,7 @@ import {
   Save,
   ScrollText,
   SlidersHorizontal,
+  Trash2,
   Usb,
   X,
 } from "lucide-react";
@@ -299,83 +300,89 @@ function Inventory({ token }: { token: string }) {
   const load = useCallback(() => window.cashierOS.inventory(token), [token]);
   const { data, error, refresh } = useData<InventoryRow[]>(load, []);
   const [view, setView] = useState<"stock" | "movements">("stock");
+  const [editing, setEditing] = useState<InventoryRow | "new" | null>(null);
+  const [dialogError, setDialogError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [selectedUnit, setSelectedUnit] = useState("piece");
+  const [adjusting, setAdjusting] = useState<InventoryRow | null>(null);
+  const [adjustmentError, setAdjustmentError] = useState("");
+  const [adjustmentSaving, setAdjustmentSaving] = useState(false);
   const moves = useData(
     useCallback(() => window.cashierOS.movements(token), [token]),
     [],
   );
-  async function add() {
-    const name = await appPrompt("Inventory item name");
-    if (!name) return;
-    const unit =
-      (await appPrompt(
-        "Unit: kg, g, liter, ml, piece, box, bottle",
-        "piece",
-      )) || "piece";
-    const baseUnit =
-      unit === "kg" || unit === "g"
-        ? "mg"
-        : unit === "liter" || unit === "ml"
-          ? "ml"
-          : "piece";
+  const selectedItem = editing === "new" ? null : editing;
+  const baseUnit =
+    selectedUnit === "kg" || selectedUnit === "g"
+      ? "mg"
+      : selectedUnit === "liter" || selectedUnit === "ml"
+        ? "ml"
+        : "piece";
+  function openEditor(item: InventoryRow | "new") {
+    setDialogError("");
+    setSelectedUnit(item === "new" ? "piece" : item.unit);
+    setEditing(item);
+  }
+  function closeEditor() {
+    if (saving) return;
+    setEditing(null);
+    setDialogError("");
+  }
+  async function saveItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setSaving(true);
+    setDialogError("");
     try {
       await window.cashierOS.saveInventory(token, {
-        name,
-        unit,
+        ...(selectedItem ? { id: selectedItem.id } : {}),
+        name: String(form.get("name")),
+        unit: selectedUnit,
         baseUnit,
-        minimumQuantityBase: Number(
-          await appPrompt("Minimum quantity in base units", "0"),
-        ),
-        purchaseCost: Number(await appPrompt("Cost per base unit (IQD)", "0")),
-        active: true,
+        minimumQuantityBase: Number(form.get("minimumQuantityBase")),
+        purchaseCost: Number(form.get("purchaseCost")),
+        active: form.get("active") === "on",
       });
+      setEditing(null);
       await refresh();
     } catch (e) {
-      await appAlert(errorMessage(e));
+      setDialogError(errorMessage(e));
+    } finally {
+      setSaving(false);
     }
   }
-  async function adjust(item: InventoryRow) {
-    const type = ((await appPrompt(
-      "Type: MANUAL_IN, MANUAL_OUT, WASTE, CORRECTION",
-      "MANUAL_IN",
-    )) || "") as "MANUAL_IN";
-    const quantityBase = Number(
-      await appPrompt(`Quantity in ${item.baseUnit}`, "1"),
-    );
-    const note = (await appPrompt("Reason / note", "Stock adjustment")) || "";
+  async function saveAdjustment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!adjusting) return;
+    const form = new FormData(event.currentTarget);
+    setAdjustmentSaving(true);
+    setAdjustmentError("");
     try {
       await window.cashierOS.adjustInventory(token, {
-        itemId: item.id,
-        type,
-        quantityBase,
-        note,
+        itemId: adjusting.id,
+        type: form.get("type") as
+          "MANUAL_IN" | "MANUAL_OUT" | "WASTE" | "CORRECTION",
+        quantityBase: Number(form.get("quantityBase")),
+        note: String(form.get("note")),
       });
+      setAdjusting(null);
       await refresh();
       await moves.refresh();
     } catch (e) {
-      await appAlert(errorMessage(e));
+      setAdjustmentError(errorMessage(e));
+    } finally {
+      setAdjustmentSaving(false);
     }
   }
-  async function editItem(item: InventoryRow) {
+  async function deleteItem(item: InventoryRow) {
+    if (
+      !(await appConfirm(
+        `Delete “${item.name}”? Its movement and purchase history will be kept.`,
+      ))
+    )
+      return;
     try {
-      await window.cashierOS.saveInventory(token, {
-        id: item.id,
-        name: (await appPrompt("Item name", item.name)) || item.name,
-        unit: item.unit,
-        baseUnit: item.baseUnit,
-        minimumQuantityBase: Number(
-          await appPrompt(
-            `Minimum in ${item.baseUnit}`,
-            String(item.minimumQuantityBase),
-          ),
-        ),
-        purchaseCost: Number(
-          await appPrompt(
-            "Purchase cost per base unit",
-            String(item.purchaseCost),
-          ),
-        ),
-        active: await appConfirm("Keep this inventory item active?"),
-      });
+      await window.cashierOS.deleteInventory(token, item.id);
       await refresh();
     } catch (e) {
       await appAlert(errorMessage(e));
@@ -398,7 +405,7 @@ function Inventory({ token }: { token: string }) {
               )}
               {view === "stock" ? "View movements" : "View stock"}
             </button>
-            <button className="primary" onClick={add}>
+            <button className="primary" onClick={() => openEditor("new")}>
               <Plus size={17} aria-hidden="true" />
               Item
             </button>
@@ -429,13 +436,26 @@ function Inventory({ token }: { token: string }) {
               <Status value="OK" />
             ),
             <div className="row-actions">
-              <button className="table-action" onClick={() => adjust(x)}>
+              <button
+                className="table-action"
+                onClick={() => {
+                  setAdjustmentError("");
+                  setAdjusting(x);
+                }}
+              >
                 <SlidersHorizontal size={15} aria-hidden="true" />
                 Adjust
               </button>
-              <button className="table-action" onClick={() => void editItem(x)}>
+              <button className="table-action" onClick={() => openEditor(x)}>
                 <Pencil size={15} aria-hidden="true" />
                 Edit
+              </button>
+              <button
+                className="table-action danger"
+                onClick={() => void deleteItem(x)}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                Delete
               </button>
             </div>,
           ])}
@@ -463,6 +483,171 @@ function Inventory({ token }: { token: string }) {
             x.note || "—",
           ])}
         />
+      )}
+      {editing && (
+        <div className="modal-backdrop">
+          <section className="modal" aria-modal="true" role="dialog">
+            <header>
+              <div>
+                <h2>
+                  {selectedItem ? "Edit inventory item" : "New inventory item"}
+                </h2>
+                <small>
+                  Stock quantities are stored in the shown base unit.
+                </small>
+              </div>
+              <button
+                className="icon-button"
+                onClick={closeEditor}
+                aria-label="Close inventory editor"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            <form className="form-grid" onSubmit={saveItem}>
+              <label>
+                Ingredient name
+                <input
+                  name="name"
+                  defaultValue={selectedItem?.name ?? ""}
+                  maxLength={100}
+                  required
+                  autoFocus
+                />
+              </label>
+              <label>
+                Unit
+                <select
+                  name="unit"
+                  value={selectedUnit}
+                  onChange={(event) => setSelectedUnit(event.target.value)}
+                >
+                  <option value="kg">Kilogram (kg)</option>
+                  <option value="g">Gram (g)</option>
+                  <option value="liter">Liter</option>
+                  <option value="ml">Milliliter (ml)</option>
+                  <option value="piece">Piece</option>
+                  <option value="box">Box</option>
+                  <option value="bottle">Bottle</option>
+                </select>
+              </label>
+              <label>
+                Base unit
+                <input value={baseUnit} readOnly aria-readonly="true" />
+              </label>
+              <label>
+                Low-stock level ({baseUnit})
+                <input
+                  name="minimumQuantityBase"
+                  type="number"
+                  min="0"
+                  step="1"
+                  defaultValue={selectedItem?.minimumQuantityBase ?? 0}
+                  required
+                />
+              </label>
+              <label>
+                Purchase cost (IQD)
+                <input
+                  name="purchaseCost"
+                  type="number"
+                  min="0"
+                  step="1"
+                  defaultValue={selectedItem?.purchaseCost ?? 0}
+                  required
+                />
+              </label>
+              <label className="check-row">
+                <input
+                  name="active"
+                  type="checkbox"
+                  defaultChecked={selectedItem?.active ?? true}
+                />
+                Item is active
+              </label>
+              {dialogError && <p className="error">{dialogError}</p>}
+              <div className="modal-actions">
+                <button type="button" onClick={closeEditor} disabled={saving}>
+                  Cancel
+                </button>
+                <button className="primary" disabled={saving}>
+                  <Save size={17} aria-hidden="true" />
+                  {saving ? "Saving…" : "Save item"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {adjusting && (
+        <div className="modal-backdrop">
+          <section className="modal" aria-modal="true" role="dialog">
+            <header>
+              <div>
+                <h2>Adjust stock</h2>
+                <small>
+                  {adjusting.name} · Current: {adjusting.currentQuantityBase}{" "}
+                  {adjusting.baseUnit}
+                </small>
+              </div>
+              <button
+                className="icon-button"
+                onClick={() => setAdjusting(null)}
+                disabled={adjustmentSaving}
+                aria-label="Close stock adjustment"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            <form className="form-grid" onSubmit={saveAdjustment}>
+              <label>
+                Adjustment type
+                <select name="type" defaultValue="MANUAL_IN">
+                  <option value="MANUAL_IN">Add stock</option>
+                  <option value="MANUAL_OUT">Remove stock</option>
+                  <option value="WASTE">Record waste</option>
+                  <option value="CORRECTION">Positive correction</option>
+                </select>
+              </label>
+              <label>
+                Quantity ({adjusting.baseUnit})
+                <input
+                  name="quantityBase"
+                  type="number"
+                  min="1"
+                  step="1"
+                  defaultValue="1"
+                  required
+                  autoFocus
+                />
+              </label>
+              <label>
+                Reason or note
+                <input
+                  name="note"
+                  defaultValue="Stock adjustment"
+                  minLength={1}
+                  maxLength={300}
+                  required
+                />
+              </label>
+              {adjustmentError && <p className="error">{adjustmentError}</p>}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  onClick={() => setAdjusting(null)}
+                  disabled={adjustmentSaving}
+                >
+                  Cancel
+                </button>
+                <button className="primary" disabled={adjustmentSaving}>
+                  <Save size={17} aria-hidden="true" />
+                  {adjustmentSaving ? "Saving…" : "Save adjustment"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
     </Page>
   );

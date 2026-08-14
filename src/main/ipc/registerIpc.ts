@@ -222,6 +222,12 @@ export function registerIpc(deps: {
       requireUser(token, "inventory.manage"),
     );
   });
+  handle("deleteInventory", (token, itemId) =>
+    deps.admin.deleteInventory(
+      uuid.parse(itemId),
+      requireUser(token, "inventory.manage"),
+    ),
+  );
   const adjustment = z.object({
     itemId: uuid,
     quantityBase: z.number().int().positive(),
