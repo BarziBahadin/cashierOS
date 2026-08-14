@@ -60,6 +60,12 @@ const range = () => {
   from.setDate(from.getDate() - 30);
   return { from: from.toISOString(), toExclusive: to.toISOString() };
 };
+const localDateTimeValue = () => {
+  const date = new Date();
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+};
 function useData<T>(load: () => Promise<T>, initial: T) {
   const [data, setData] = useState(initial);
   const [error, setError] = useState("");
@@ -661,39 +667,50 @@ function Purchases({ token }: { token: string }) {
     useCallback(() => window.cashierOS.inventory(token), [token]),
     [],
   );
-  async function add() {
+  const [purchaseOpen, setPurchaseOpen] = useState(false);
+  const [selectedItemId, setSelectedItemId] = useState("");
+  const [purchaseError, setPurchaseError] = useState("");
+  const [purchaseSaving, setPurchaseSaving] = useState(false);
+  const selectedItem = stock.data.find((item) => item.id === selectedItemId);
+  async function openPurchase() {
     if (!stock.data.length) {
       await appAlert("Create an inventory item first.");
       return;
     }
-    const choice = await appPrompt(
-      `Inventory item name:\n${stock.data.map((x) => x.name).join(", ")}`,
-    );
-    const item = stock.data.find(
-      (x) => x.name.toLowerCase() === choice?.toLowerCase(),
-    );
-    if (!item) return await appAlert("Item not found");
-    const supplierName =
-      (await appPrompt("Supplier name", "Local supplier")) || "";
+    setSelectedItemId(stock.data[0]!.id);
+    setPurchaseError("");
+    setPurchaseOpen(true);
+  }
+  function closePurchase() {
+    if (purchaseSaving) return;
+    setPurchaseOpen(false);
+    setPurchaseError("");
+  }
+  async function savePurchase(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const supplierName = String(form.get("supplierName") || "").trim();
+    const purchasedAt = String(form.get("purchasedAt"));
+    setPurchaseSaving(true);
+    setPurchaseError("");
     try {
       await window.cashierOS.createPurchase(token, {
         ...(supplierName ? { supplierName } : {}),
-        purchasedAt: new Date().toISOString(),
+        purchasedAt: new Date(purchasedAt).toISOString(),
         items: [
           {
-            inventoryItemId: item.id,
-            quantityBase: Number(
-              await appPrompt(`Quantity in ${item.baseUnit}`, "1"),
-            ),
-            lineTotal: Number(
-              await appPrompt("Total cost for this line (IQD)", "0"),
-            ),
+            inventoryItemId: selectedItemId,
+            quantityBase: Number(form.get("quantityBase")),
+            lineTotal: Number(form.get("lineTotal")),
           },
         ],
       });
-      await list.refresh();
+      setPurchaseOpen(false);
+      await Promise.all([list.refresh(), stock.refresh()]);
     } catch (e) {
-      await appAlert(errorMessage(e));
+      setPurchaseError(errorMessage(e));
+    } finally {
+      setPurchaseSaving(false);
     }
   }
   return (
@@ -703,7 +720,7 @@ function Purchases({ token }: { token: string }) {
         subtitle="Receive stock and post its financial entry atomically."
         action={
           <div className="actions">
-            <button className="primary" onClick={add}>
+            <button className="primary" onClick={() => void openPurchase()}>
               <PackagePlus size={17} aria-hidden="true" />
               Purchase
             </button>
@@ -721,6 +738,103 @@ function Purchases({ token }: { token: string }) {
           x.actor,
         ])}
       />
+      {purchaseOpen && (
+        <div className="modal-backdrop">
+          <section className="modal" aria-modal="true" role="dialog">
+            <header>
+              <div>
+                <h2>New purchase</h2>
+                <small>Receive inventory and record its total cost.</small>
+              </div>
+              <button
+                className="icon-button"
+                onClick={closePurchase}
+                disabled={purchaseSaving}
+                aria-label="Close purchase form"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            <form className="form-grid" onSubmit={savePurchase}>
+              <label>
+                Inventory item
+                <select
+                  name="inventoryItemId"
+                  value={selectedItemId}
+                  onChange={(event) => setSelectedItemId(event.target.value)}
+                  autoFocus
+                >
+                  {stock.data.map((item) => (
+                    <option value={item.id} key={item.id}>
+                      {item.name} ({item.baseUnit})
+                      {item.active ? "" : " · inactive"}
+                    </option>
+                  ))}
+                </select>
+                {selectedItem && (
+                  <small>
+                    Current stock: {selectedItem.currentQuantityBase}{" "}
+                    {selectedItem.baseUnit}
+                  </small>
+                )}
+              </label>
+              <label>
+                Supplier <small>optional</small>
+                <input
+                  name="supplierName"
+                  defaultValue="Local supplier"
+                  maxLength={100}
+                />
+              </label>
+              <label>
+                Purchase date and time
+                <input
+                  name="purchasedAt"
+                  type="datetime-local"
+                  defaultValue={localDateTimeValue()}
+                  required
+                />
+              </label>
+              <label>
+                Quantity ({selectedItem?.baseUnit ?? "base unit"})
+                <input
+                  name="quantityBase"
+                  type="number"
+                  min="1"
+                  step="1"
+                  defaultValue="1"
+                  required
+                />
+              </label>
+              <label>
+                Total cost (IQD)
+                <input
+                  name="lineTotal"
+                  type="number"
+                  min="1"
+                  step="1"
+                  defaultValue="1"
+                  required
+                />
+              </label>
+              {purchaseError && <p className="error">{purchaseError}</p>}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  onClick={closePurchase}
+                  disabled={purchaseSaving}
+                >
+                  Cancel
+                </button>
+                <button className="primary" disabled={purchaseSaving}>
+                  <Save size={17} aria-hidden="true" />
+                  {purchaseSaving ? "Saving…" : "Save purchase"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </Page>
   );
 }

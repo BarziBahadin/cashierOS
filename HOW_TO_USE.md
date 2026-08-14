@@ -478,13 +478,33 @@ refund.
 Purchases represent stock that has already been bought and received. They increase
 inventory and post a matching financial purchase record in one transaction.
 
+### Simple inventory-to-purchase flow
+
+```text
+Create the item once in Inventory
+        ↓
+Select that existing item in Purchases
+        ↓
+Enter the supplier, purchased quantity, and total cost
+        ↓
+Save the purchase to increase its inventory balance
+        ↓
+Add the inventory item to menu recipes when sales should consume it
+```
+
+For example, first create `Chicken` in **Inventory**. It starts with zero stock. Then
+open **Purchases**, select `Chicken` from the dropdown, enter the purchased quantity and
+cost, and save. Create an inventory item only once; every later purchase selects the
+same item and adds more stock to it.
+
 1. Create the inventory item first.
 2. Open **Purchases**.
 3. Select **Purchase**.
-4. Enter the inventory item name exactly as shown.
+4. Select the inventory item from the dropdown.
 5. Enter the supplier name.
-6. Enter the quantity in the item's base unit.
-7. Enter the total line cost in IQD.
+6. Confirm or change the purchase date and time.
+7. Enter the quantity in the item's displayed base unit.
+8. Enter the total line cost in IQD and select **Save purchase**.
 
 The current Purchases screen records one inventory item per purchase. The application
 service can support multi-line purchases in a future interface.
