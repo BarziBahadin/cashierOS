@@ -995,17 +995,46 @@ button svg,
   background: white;
   color: #171a17;
   box-shadow: 0 4px 18px #1720191c;
-  font-family: "Courier New", monospace;
+  font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  font-kerning: normal;
+  font-feature-settings:
+    "kern" 1,
+    "liga" 1,
+    "calt" 1;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
 }
 .receipt-heading {
-  display: grid;
-  place-items: center;
-  text-align: center;
   border-bottom: 1px dashed #a7aaa5;
   padding-bottom: 18px;
 }
+.receipt-topline {
+  direction: ltr;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.receipt-order-number {
+  direction: ltr;
+  font-size: 17px;
+  font-weight: 850;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-align: left;
+}
+.receipt-order-number small {
+  display: block;
+  margin-bottom: 2px;
+  color: #656a64;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
 .receipt-heading h2 {
-  margin: 8px 0 3px;
+  direction: auto;
+  margin: 0 0 3px;
+  text-align: right;
   font:
     800 22px Inter,
     "Segoe UI",
@@ -1019,16 +1048,31 @@ button svg,
   text-transform: uppercase;
   letter-spacing: 0.1em;
 }
+.receipt-heading p {
+  margin-top: 6px;
+  text-align: right;
+}
 .receipt-meta {
+  direction: ltr;
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 14px;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 16px;
   padding: 16px 0;
   border-bottom: 1px dashed #a7aaa5;
   font-size: 12px;
 }
-.receipt-meta b {
+.receipt-meta span {
+  direction: rtl;
+  grid-column: 2;
+  grid-row: 1;
   text-align: right;
+}
+.receipt-meta b {
+  direction: ltr;
+  grid-column: 1;
+  grid-row: 1;
+  text-align: left;
 }
 .receipt-lines {
   display: grid;
@@ -1048,8 +1092,18 @@ button svg,
   gap: 4px;
 }
 .receipt-item-name small {
-  font-family: Arial, "Segoe UI", sans-serif;
-  font-size: 13px;
+  font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.65;
+  unicode-bidi: plaintext;
+}
+.receipt-sheet [lang="ckb"] {
+  font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  font-weight: 650;
+  line-height: 1.65;
+  text-rendering: optimizeLegibility;
+  unicode-bidi: plaintext;
 }
 .receipt-totals {
   display: grid;
@@ -1118,6 +1172,9 @@ button svg,
     padding: 0;
     overflow: visible;
     box-shadow: none;
+    font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
 @media (max-width: 1200px) {

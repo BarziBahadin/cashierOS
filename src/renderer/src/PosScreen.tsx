@@ -5,7 +5,6 @@ import {
   Minus,
   Plus,
   Printer,
-  ReceiptText,
   WalletCards,
   X,
 } from "lucide-react";
@@ -407,13 +406,15 @@ export function PosScreen({
           <section className="receipt-dialog" aria-modal="true" role="dialog">
             <div className="receipt-sheet">
               <header className="receipt-heading">
-                <ReceiptText size={30} aria-hidden="true" />
-                <h2>{restaurant}</h2>
+                <div className="receipt-topline">
+                  <b className="receipt-order-number">
+                    <small>{t("Order")}</small> #{receipt.sale.orderNumber}
+                  </b>
+                  <h2>{restaurant}</h2>
+                </div>
                 <p>{t("Cash receipt")}</p>
               </header>
               <div className="receipt-meta">
-                <span>{t("Order")}</span>
-                <b>#{receipt.sale.orderNumber}</b>
                 <span>{t("Date")}</span>
                 <b>{formatReceiptDate(receipt.sale.createdAt)}</b>
               </div>
@@ -446,9 +447,6 @@ export function PosScreen({
                 )}
                 <span className="grand-total">
                   {t("Total")} <b>{formatIQD(receipt.sale.total)}</b>
-                </span>
-                <span>
-                  {t("Cash")} <b>{formatIQD(receipt.sale.cashReceived)}</b>
                 </span>
               </div>
               <p className="receipt-thanks">{t("Thank you")}</p>

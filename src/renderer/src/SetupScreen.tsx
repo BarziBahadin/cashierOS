@@ -84,7 +84,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           <label>
             {t("Currency")}
             <select name="currency" defaultValue="IQD">
-              <option value="IQD">IQD — Iraqi dinar</option>
+              <option value="IQD">{t("IQD — Iraqi dinar")}</option>
             </select>
           </label>
           <label>

@@ -11,6 +11,8 @@ import { Languages } from "lucide-react";
 export type Language = "en" | "ckb";
 
 const ckb: Record<string, string> = {
+  IQD: "دینار",
+  "IQD — Iraqi dinar": "دینار — دیناری عێراقی",
   Dashboard: "داشبۆرد",
   POS: "فرۆشتن",
   Orders: "داواکارییەکان",
@@ -77,7 +79,7 @@ const ckb: Record<string, string> = {
   "Completing…": "تەواوکردن…",
   "Open shift": "شەفت بکەرەوە",
   "Open cashier shift": "شەفتی کاشێر بکەرەوە",
-  "Opening cash (IQD)": "پارەی سەرەتایی (IQD)",
+  "Opening cash (IQD)": "پارەی سەرەتایی (دینار)",
   "CASH DRAWER": "سندوقی پارە",
   "Cash receipt": "پسووڵەی نەقدی",
   Order: "داواکاری",
@@ -164,7 +166,7 @@ const ckb: Record<string, string> = {
   "Edit inventory item": "دەستکاری ماددەی کۆگا",
   "Ingredient name": "ناوی پێکهاتە",
   "Base unit": "یەکەی بنەڕەتی",
-  "Purchase cost (IQD)": "تێچووی کڕین (IQD)",
+  "Purchase cost (IQD)": "تێچووی کڕین (دینار)",
   "Item is active": "ماددەکە چالاکە",
   "Save item": "ماددە پاشەکەوت بکە",
   "Adjust stock": "ڕێکخستنی کۆگا",
@@ -186,7 +188,12 @@ const ckb: Record<string, string> = {
   "New purchase": "کڕینی نوێ",
   "Inventory item": "ماددەی کۆگا",
   "Purchase date and time": "بەروار و کاتی کڕین",
-  "Total cost (IQD)": "کۆی تێچوو (IQD)",
+  "Total cost (IQD)": "کۆی تێچوو (دینار)",
+  "Price (IQD)": "نرخ (دینار)",
+  "Amount (IQD)": "بڕی پارە (دینار)",
+  "Actual cash counted (IQD)": "پارەی نەقدی ژمێردراو (دینار)",
+  "Opening cash must be zero or a positive IQD amount.":
+    "پارەی سەرەتایی دەبێت سفر یان بڕێکی ئەرێنی بە دینار بێت.",
   "Save purchase": "کڕین پاشەکەوت بکە",
   "Local supplier": "دابینکەری ناوخۆیی",
   "Sales today": "فرۆشتنی ئەمڕۆ",

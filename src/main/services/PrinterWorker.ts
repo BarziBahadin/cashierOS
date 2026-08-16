@@ -124,7 +124,7 @@ export class PrinterWorker {
         show: false,
         webPreferences: { sandbox: true },
       });
-      const html = `<html><body><pre style="font:18px monospace;white-space:pre-wrap">${this.escape(data.replace(/[\x1b\x1d][^\n]?/g, ""))}</pre></body></html>`;
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{margin:4mm}body{margin:0;color:#111;font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-kerning:normal;font-feature-settings:"kern" 1,"liga" 1,"calt" 1;text-rendering:optimizeLegibility}pre{margin:0;font:600 18px/1.55 "Segoe UI",Tahoma,Arial,sans-serif;white-space:pre-wrap;unicode-bidi:plaintext}</style></head><body><pre dir="auto">${this.escape(data.replace(/[\x1b\x1d][^\n]?/g, ""))}</pre></body></html>`;
       void win
         .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
         .then(() =>
