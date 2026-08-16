@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -72,7 +72,7 @@ describe("local product media", () => {
     appDb.close();
     rmSync(folder, { recursive: true, force: true });
   });
-  it("crops large input to portable 600px WebP and stores a relative reference", async () => {
+  it("fits large input into a portable 600px WebP and stores a relative reference", async () => {
     const source = await sharp({
         create: {
           width: 1600,
@@ -87,10 +87,8 @@ describe("local product media", () => {
         source.byteOffset,
         source.byteOffset + source.byteLength,
       ) as ArrayBuffer;
-    const reference = await new MediaService(
-      appDb.connection,
-      join(folder, "media"),
-    ).productImage(productId, array, user);
+    const service = new MediaService(appDb.connection, join(folder, "media"));
+    const reference = await service.productImage(productId, array, user);
     expect(reference).toBe(`products/${productId}.webp`);
     const output = readFileSync(join(folder, "media", reference)),
       metadata = await sharp(output).metadata();
@@ -98,5 +96,12 @@ describe("local product media", () => {
     expect(metadata.width).toBe(600);
     expect(metadata.height).toBe(600);
     expect(output.byteLength).toBeLessThan(source.byteLength);
+    await service.removeProductImage(productId, user);
+    expect(existsSync(join(folder, "media", reference))).toBe(false);
+    expect(
+      appDb.connection
+        .prepare("SELECT image_path imagePath FROM products WHERE id=?")
+        .get(productId),
+    ).toEqual({ imagePath: null });
   });
 });

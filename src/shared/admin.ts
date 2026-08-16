@@ -39,6 +39,7 @@ export interface OrderRow {
 export interface InventoryRow {
   id: UUID;
   name: string;
+  nameKu: string | null;
   unit: string;
   baseUnit: "mg" | "ml" | "piece";
   currentQuantityBase: number;
@@ -49,6 +50,7 @@ export interface InventoryRow {
 export interface MovementRow {
   id: UUID;
   itemName: string;
+  itemNameKu: string | null;
   movementType: string;
   quantityBase: number;
   beforeQuantityBase: number;

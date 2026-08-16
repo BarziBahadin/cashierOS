@@ -63,6 +63,8 @@ const api: CashierApi = {
     ipcRenderer.invoke("saveRecipe", token, productId, items),
   uploadProductImage: (token, productId, data) =>
     ipcRenderer.invoke("uploadProductImage", token, productId, data),
+  removeProductImage: (token, productId) =>
+    ipcRenderer.invoke("removeProductImage", token, productId),
   reprintOrder: (token, orderId) =>
     ipcRenderer.invoke("reprintOrder", token, orderId),
   voidOrder: (token, orderId, reason, adminSecret) =>

@@ -17,6 +17,7 @@ import type {
 } from "../../shared/domain";
 import { formatReceiptDate } from "../../shared/format";
 import { errorMessage, formatIQD } from "./lib";
+import { useI18n } from "./i18n";
 
 type ReceiptPreview = {
   sale: CompletedSale;
@@ -35,6 +36,7 @@ export function PosScreen({
   token: string;
   restaurant: string;
 }) {
+  const { t, name, language } = useI18n();
   const [menu, setMenu] = useState<MenuSnapshot>({
     categories: [],
     products: [],
@@ -120,7 +122,7 @@ export function PosScreen({
     const values = new FormData(event.currentTarget);
     const openingCash = Number(values.get("openingCash"));
     if (!Number.isFinite(openingCash) || openingCash < 0) {
-      setError("Opening cash must be zero or a positive IQD amount.");
+      setError(t("Opening cash must be zero or a positive IQD amount."));
       return;
     }
     setOpeningShift(true);
@@ -169,14 +171,14 @@ export function PosScreen({
   return (
     <div className="pos">
       <aside className="categories">
-        <p className="eyebrow">MENU</p>
+        <p className="eyebrow">{t("MENU")}</p>
         {menu.categories.map((c) => (
           <button
             key={c.id}
             className={category === c.id ? "active" : ""}
             onClick={() => setCategory(c.id)}
           >
-            {c.name}
+            {name(c)}
             <ChevronRight size={17} aria-hidden="true" />
           </button>
         ))}
@@ -184,9 +186,11 @@ export function PosScreen({
       <main className="products">
         <header>
           <div>
-            <p className="eyebrow">ORDER STATION</p>
+            <p className="eyebrow">{t("ORDER STATION")}</p>
             <h1>
-              {menu.categories.find((c) => c.id === category)?.name || "Menu"}
+              {menu.categories.find((c) => c.id === category)
+                ? name(menu.categories.find((c) => c.id === category)!)
+                : t("Menu")}
             </h1>
           </div>
           <div className="pos-tools">
@@ -194,18 +198,20 @@ export function PosScreen({
               className="product-search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search products…"
+              placeholder={t("Search products…")}
             />
             <div className={`shift ${shift ? "open" : ""}`}>
               <i />
-              {shift ? "Shift open" : "Shift required"}
+              {t(shift ? "Shift open" : "Shift required")}
             </div>
           </div>
         </header>
         {error && <p className="error banner">{error}</p>}
         {lastOrder && (
           <p className="success banner">
-            Order #{lastOrder} completed and sent to the print queue.
+            {t("Order #{number} completed and sent to the print queue.", {
+              number: lastOrder,
+            })}
           </p>
         )}
         <div className="product-grid">
@@ -224,21 +230,21 @@ export function PosScreen({
                 )}
               </div>
               <div>
-                <b>{p.name}</b>
-                {p.nameKu && (
+                <b>{name(p)}</b>
+                {p.nameKu && language === "en" && (
                   <small className="sorani-name" lang="ckb" dir="rtl">
                     {p.nameKu}
                   </small>
                 )}
                 <span>{formatIQD(p.price)}</span>
               </div>
-              {!p.available && <em>OUT OF STOCK</em>}
+              {!p.available && <em>{t("OUT OF STOCK")}</em>}
             </button>
           ))}
           {!products.length && (
             <div className="empty product-empty">
-              <b>No products in this category</b>
-              <span>An administrator can add items in Menu.</span>
+              <b>{t("No products in this category")}</b>
+              <span>{t("An administrator can add items in Menu.")}</span>
             </div>
           )}
         </div>
@@ -246,8 +252,10 @@ export function PosScreen({
       <aside className="order">
         <header>
           <div>
-            <p className="eyebrow">CURRENT ORDER</p>
-            <h2>{cart.reduce((n, x) => n + x.quantity, 0)} items</h2>
+            <p className="eyebrow">{t("CURRENT ORDER")}</p>
+            <h2>
+              {cart.reduce((n, x) => n + x.quantity, 0)} {t("items")}
+            </h2>
           </div>
           <button
             className="clear"
@@ -257,7 +265,7 @@ export function PosScreen({
             }}
             disabled={!cart.length}
           >
-            Clear
+            {t("Clear")}
           </button>
         </header>
         <div className="order-lines">
@@ -266,20 +274,24 @@ export function PosScreen({
             return (
               <div className="order-line" key={line.productId}>
                 <div>
-                  <b>{p.name}</b>
+                  <b>{name(p)}</b>
                   <span>{formatIQD(p.price * line.quantity)}</span>
                 </div>
                 <div className="stepper">
                   <button
                     onClick={() => quantity(p.id, -1)}
-                    aria-label={`Decrease ${p.name} quantity`}
+                    aria-label={t("Decrease {name} quantity", {
+                      name: name(p),
+                    })}
                   >
                     <Minus size={16} aria-hidden="true" />
                   </button>
                   <strong>{line.quantity}</strong>
                   <button
                     onClick={() => quantity(p.id, 1)}
-                    aria-label={`Increase ${p.name} quantity`}
+                    aria-label={t("Increase {name} quantity", {
+                      name: name(p),
+                    })}
                   >
                     <Plus size={16} aria-hidden="true" />
                   </button>
@@ -289,25 +301,25 @@ export function PosScreen({
           })}
           {!cart.length && (
             <div className="empty">
-              <b>Your order is empty</b>
-              <span>Tap a product to add it.</span>
+              <b>{t("Your order is empty")}</b>
+              <span>{t("Tap a product to add it.")}</span>
             </div>
           )}
         </div>
         <footer>
           <div className="totals">
             <span>
-              Subtotal <b>{formatIQD(quote?.subtotal ?? 0)}</b>
+              {t("Subtotal")} <b>{formatIQD(quote?.subtotal ?? 0)}</b>
             </span>
             <span>
-              Service{" "}
+              {t("Service")}{" "}
               {quote?.servicePercentageBasisPoints
                 ? `${quote.servicePercentageBasisPoints / 100}%`
                 : ""}
               <b>{formatIQD(quote?.serviceAmount ?? 0)}</b>
             </span>
             <span className="total">
-              Total <b>{formatIQD(quote?.total ?? 0)}</b>
+              {t("Total")} <b>{formatIQD(quote?.total ?? 0)}</b>
             </span>
           </div>
           {!shift ? (
@@ -318,7 +330,7 @@ export function PosScreen({
                 setShiftDialog(true);
               }}
             >
-              Open shift
+              {t("Open shift")}
               <WalletCards size={18} aria-hidden="true" />
             </button>
           ) : (
@@ -327,7 +339,7 @@ export function PosScreen({
               disabled={!quote || paying}
               onClick={complete}
             >
-              {paying ? "Completing…" : "Complete cash sale"}
+              {t(paying ? "Selling…" : "Sell")}
               <ArrowRight size={18} aria-hidden="true" />
             </button>
           )}
@@ -342,25 +354,26 @@ export function PosScreen({
           >
             <header>
               <div>
-                <p className="eyebrow">CASH DRAWER</p>
-                <h2>Open cashier shift</h2>
+                <p className="eyebrow">{t("CASH DRAWER")}</p>
+                <h2>{t("Open cashier shift")}</h2>
               </div>
               <button
                 className="icon-button"
                 onClick={() => setShiftDialog(false)}
                 disabled={openingShift}
-                aria-label="Close shift form"
+                aria-label={t("Close shift form")}
               >
                 <X size={20} aria-hidden="true" />
               </button>
             </header>
             <p className="muted">
-              Enter the cash currently inside the drawer. Use zero if the drawer
-              is empty.
+              {t(
+                "Enter the cash currently inside the drawer. Use zero if the drawer is empty.",
+              )}
             </p>
             <form className="form-grid" onSubmit={openShift}>
               <label>
-                Opening cash (IQD)
+                {t("Opening cash (IQD)")}
                 <input
                   name="openingCash"
                   type="number"
@@ -378,11 +391,11 @@ export function PosScreen({
                   onClick={() => setShiftDialog(false)}
                   disabled={openingShift}
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button className="primary" disabled={openingShift}>
                   <WalletCards size={17} aria-hidden="true" />
-                  {openingShift ? "Opening…" : "Open shift"}
+                  {t(openingShift ? "Opening…" : "Open shift")}
                 </button>
               </div>
             </form>
@@ -396,12 +409,12 @@ export function PosScreen({
               <header className="receipt-heading">
                 <ReceiptText size={30} aria-hidden="true" />
                 <h2>{restaurant}</h2>
-                <p>Cash receipt</p>
+                <p>{t("Cash receipt")}</p>
               </header>
               <div className="receipt-meta">
-                <span>Order</span>
+                <span>{t("Order")}</span>
                 <b>#{receipt.sale.orderNumber}</b>
-                <span>Date</span>
+                <span>{t("Date")}</span>
                 <b>{formatReceiptDate(receipt.sale.createdAt)}</b>
               </div>
               <div className="receipt-lines">
@@ -409,9 +422,9 @@ export function PosScreen({
                   <div key={`${line.name}-${index}`}>
                     <span className="receipt-item-name">
                       <span>
-                        {line.quantity} × {line.name}
+                        {line.quantity} × {name(line)}
                       </span>
-                      {line.nameKu && (
+                      {line.nameKu && language === "en" && (
                         <small lang="ckb" dir="rtl">
                           {line.nameKu}
                         </small>
@@ -423,30 +436,31 @@ export function PosScreen({
               </div>
               <div className="receipt-totals">
                 <span>
-                  Subtotal <b>{formatIQD(receipt.sale.subtotal)}</b>
+                  {t("Subtotal")} <b>{formatIQD(receipt.sale.subtotal)}</b>
                 </span>
                 {receipt.sale.serviceAmount > 0 && (
                   <span>
-                    Service <b>{formatIQD(receipt.sale.serviceAmount)}</b>
+                    {t("Service")}{" "}
+                    <b>{formatIQD(receipt.sale.serviceAmount)}</b>
                   </span>
                 )}
                 <span className="grand-total">
-                  Total <b>{formatIQD(receipt.sale.total)}</b>
+                  {t("Total")} <b>{formatIQD(receipt.sale.total)}</b>
                 </span>
                 <span>
-                  Cash <b>{formatIQD(receipt.sale.cashReceived)}</b>
+                  {t("Cash")} <b>{formatIQD(receipt.sale.cashReceived)}</b>
                 </span>
               </div>
-              <p className="receipt-thanks">Thank you</p>
+              <p className="receipt-thanks">{t("Thank you")}</p>
             </div>
             <div className="receipt-actions">
               <button onClick={() => setReceipt(null)}>
                 <X size={17} aria-hidden="true" />
-                Close
+                {t("Close")}
               </button>
               <button className="primary" onClick={() => window.print()}>
                 <Printer size={17} aria-hidden="true" />
-                Print
+                {t("Print")}
               </button>
             </div>
           </section>

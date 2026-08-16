@@ -86,6 +86,18 @@ the sidebar.
 If a user cannot sign in, check that the account is active and that the password or PIN
 is correct. An administrator can edit the account from **Users**.
 
+### Change between English and Kurdish (Sorani)
+
+Select the **EN / کوردی** language button on the sign-in screen or in the left
+sidebar. Kurdish mode translates the interface and changes the layout to right-to-left.
+Select **EN** to return to English. cashierOS remembers the selected language on this
+computer.
+
+Menu categories, menu items, and inventory ingredients have separate **Name** and
+**Kurdish name (Sorani)** fields. Fill in the Kurdish field to show that name while the
+system is in Kurdish mode. If a Kurdish name is empty, cashierOS safely shows the
+English name instead. Existing records therefore continue to work after upgrading.
+
 ## 4. Admin and cashier access
 
 ### Administrator
@@ -262,8 +274,8 @@ Open **Menu** as an administrator.
 ### Add a category
 
 1. Select **Category**.
-2. Enter its name.
-3. Optionally enter an Arabic name.
+2. Enter its English name.
+3. Optionally enter its Kurdish Sorani name.
 4. Enter the display order.
 5. Select **Save category**.
 
@@ -272,9 +284,11 @@ Lower display-order numbers appear first.
 ### Edit a category
 
 1. Select **Edit categories**.
-2. Enter the category name to edit.
-3. Change the name or display order.
-4. Choose whether the category remains active.
+2. Find the category in the editable table.
+3. Change its English name, Kurdish Sorani name, display order, or active state
+   directly in that row.
+4. Edit any other category rows that need changes.
+5. Select **Save changes** once to save the table.
 
 ### Add a menu item
 
@@ -329,7 +343,8 @@ Chicken Burger
 
 1. Open **Inventory**.
 2. Select **Item**.
-3. Enter the ingredient or supply name.
+3. Enter the English ingredient or supply name and, optionally, its Kurdish Sorani
+   name.
 4. Select `kg`, `g`, `liter`, `ml`, `piece`, `box`, or `bottle` from the unit
    dropdown.
 5. Enter the low-stock level in the displayed base unit.

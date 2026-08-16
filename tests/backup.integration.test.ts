@@ -65,7 +65,7 @@ describe("verified backup package", () => {
     expect(createHash("sha256").update(database!).digest("hex")).toBe(
       manifest.files["database/cashieros.db"],
     );
-    expect(manifest.schemaVersion).toBe(3);
+    expect(manifest.schemaVersion).toBe(4);
     expect(service.list()[0]!.status).toBe("VERIFIED");
     expect(
       (

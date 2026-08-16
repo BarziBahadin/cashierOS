@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { AlertTriangle, CheckCircle2, HelpCircle, X } from "lucide-react";
+import { translate } from "./i18n";
 
 type DialogKind = "prompt" | "confirm" | "alert";
 
@@ -85,7 +86,7 @@ function AppDialog({
           </button>
         </header>
         <form onSubmit={submit}>
-          <p>{message}</p>
+          <p>{translate(message)}</p>
           {kind === "prompt" && (
             <input
               value={value}
@@ -100,11 +101,11 @@ function AppDialog({
                 type="button"
                 onClick={() => onFinish(kind === "confirm" ? false : null)}
               >
-                Cancel
+                {translate("Cancel")}
               </button>
             )}
             <button className="primary">
-              {kind === "confirm" ? "Confirm" : "OK"}
+              {translate(kind === "confirm" ? "Confirm" : "OK")}
             </button>
           </div>
         </form>

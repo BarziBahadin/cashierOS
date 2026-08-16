@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import type { Database } from "better-sqlite3";
@@ -25,7 +26,11 @@ export class MediaService {
     const path = join(folder, `${productId}.webp`);
     await sharp(Buffer.from(data))
       .rotate()
-      .resize(600, 600, { fit: "cover", position: "centre" })
+      .resize(600, 600, {
+        fit: "contain",
+        position: "centre",
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      })
       .webp({ quality: 82, effort: 5 })
       .toFile(path);
     const reference = `products/${productId}.webp`;
@@ -35,5 +40,25 @@ export class MediaService {
       )
       .run(reference, new Date().toISOString(), user.id, productId);
     return reference;
+  }
+
+  async removeProductImage(
+    productId: string,
+    user: SessionUser,
+  ): Promise<void> {
+    const product = this.db
+      .prepare(
+        "SELECT image_path imagePath FROM products WHERE id=? AND deleted_at IS NULL",
+      )
+      .get(productId) as { imagePath: string | null } | undefined;
+    if (!product) throw new Error("Product not found");
+    this.db
+      .prepare(
+        "UPDATE products SET image_path=NULL,updated_at=?,updated_by=?,version=version+1 WHERE id=?",
+      )
+      .run(new Date().toISOString(), user.id, productId);
+    await rm(join(this.mediaRoot, "products", `${productId}.webp`), {
+      force: true,
+    });
   }
 }

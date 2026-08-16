@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import type { SessionUser } from "../../shared/domain";
 import { errorMessage } from "./lib";
 import { Logo } from "./Logo";
+import { LanguageToggle, useI18n } from "./i18n";
 
 export function LoginScreen({
   restaurant,
@@ -11,6 +12,7 @@ export function LoginScreen({
   restaurant: string;
   onLogin: (token: string, user: SessionUser) => void;
 }) {
+  const { t } = useI18n();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -32,35 +34,39 @@ export function LoginScreen({
   }
   return (
     <main className="login">
+      <div className="auth-language-toggle">
+        <LanguageToggle />
+      </div>
       <section className="login-copy">
         <div className="brand">
           <Logo />
           <b>cashierOS</b>
         </div>
-        <p className="eyebrow">OFFLINE RESTAURANT SYSTEM</p>
+        <p className="eyebrow">{t("OFFLINE RESTAURANT SYSTEM")}</p>
         <h1>
-          Fast service.
+          {t("Fast service.")}
           <br />
-          Clear numbers.
+          {t("Clear numbers.")}
         </h1>
         <p>
-          Orders, stock, cash and printers—working together even when the
-          internet does not.
+          {t(
+            "Orders, stock, cash and printers—working together even when the internet does not.",
+          )}
         </p>
         <div className="offline-pill">
-          <i /> Local system ready
+          <i /> {t("Local system ready")}
         </div>
       </section>
       <section className="login-panel">
         <form onSubmit={submit}>
           <p className="eyebrow">{restaurant}</p>
-          <h2>Sign in</h2>
+          <h2>{t("Sign in")}</h2>
           <label>
-            Username
+            {t("Username")}
             <input name="username" required autoFocus autoComplete="username" />
           </label>
           <label>
-            Password or PIN
+            {t("Password or PIN")}
             <input
               name="secret"
               type="password"
@@ -70,11 +76,11 @@ export function LoginScreen({
           </label>
           {error && <p className="error">{error}</p>}
           <button className="primary wide" disabled={busy}>
-            {busy ? "Checking…" : "Open cashierOS"}
+            {t(busy ? "Checking…" : "Open cashierOS")}
             <ArrowRight size={18} aria-hidden="true" />
           </button>
         </form>
-        <p className="local-note">Your data never leaves this device.</p>
+        <p className="local-note">{t("Your data never leaves this device.")}</p>
       </section>
     </main>
   );

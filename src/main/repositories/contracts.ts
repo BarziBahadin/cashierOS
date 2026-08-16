@@ -29,7 +29,11 @@ export interface MenuRepository {
   snapshot(includeInactive?: boolean): MenuSnapshot;
   productsByIds(ids: string[]): Product[];
   saveCategory(
-    input: Omit<Category, "id"> & { id?: string; active: boolean },
+    input: Omit<Category, "id" | "nameKu"> & {
+      id?: string;
+      nameKu?: string | null;
+      active: boolean;
+    },
     actorId: string,
   ): string;
   saveProduct(

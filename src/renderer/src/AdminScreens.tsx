@@ -38,6 +38,7 @@ import type {
 } from "../../shared/domain";
 import { appAlert, appConfirm, appPrompt } from "./dialogs";
 import { errorMessage, formatIQD } from "./lib";
+import { useI18n } from "./i18n";
 
 export type AdminScreen =
   | "dashboard"
@@ -90,16 +91,19 @@ const Head = ({
   title: string;
   subtitle: string;
   action?: React.ReactNode;
-}) => (
-  <header className="page-title">
-    <div>
-      <p className="eyebrow">ADMINISTRATION</p>
-      <h1>{title}</h1>
-      <p>{subtitle}</p>
-    </div>
-    {action}
-  </header>
-);
+}) => {
+  const { t } = useI18n();
+  return (
+    <header className="page-title">
+      <div>
+        <p className="eyebrow">{t("ADMINISTRATION")}</p>
+        <h1>{t(title)}</h1>
+        <p>{t(subtitle)}</p>
+      </div>
+      {action}
+    </header>
+  );
+};
 const ErrorBanner = ({ message }: { message: string }) =>
   message ? <p className="error banner admin-banner">{message}</p> : null;
 const Money = ({ value }: { value: number }) => <>{formatIQD(value)}</>;
@@ -303,6 +307,7 @@ function Orders({ token }: { token: string }) {
   );
 }
 function Inventory({ token }: { token: string }) {
+  const { t, name, language } = useI18n();
   const load = useCallback(() => window.cashierOS.inventory(token), [token]);
   const { data, error, refresh } = useData<InventoryRow[]>(load, []);
   const [view, setView] = useState<"stock" | "movements">("stock");
@@ -343,6 +348,7 @@ function Inventory({ token }: { token: string }) {
       await window.cashierOS.saveInventory(token, {
         ...(selectedItem ? { id: selectedItem.id } : {}),
         name: String(form.get("name")),
+        nameKu: String(form.get("nameKu") || ""),
         unit: selectedUnit,
         baseUnit,
         minimumQuantityBase: Number(form.get("minimumQuantityBase")),
@@ -383,7 +389,9 @@ function Inventory({ token }: { token: string }) {
   async function deleteItem(item: InventoryRow) {
     if (
       !(await appConfirm(
-        `Delete “${item.name}”? Its movement and purchase history will be kept.`,
+        t("Delete “{name}”? Its movement and purchase history will be kept.", {
+          name: name(item),
+        }),
       ))
     )
       return;
@@ -409,11 +417,11 @@ function Inventory({ token }: { token: string }) {
               ) : (
                 <Boxes size={16} aria-hidden="true" />
               )}
-              {view === "stock" ? "View movements" : "View stock"}
+              {t(view === "stock" ? "View movements" : "View stock")}
             </button>
             <button className="primary" onClick={() => openEditor("new")}>
               <Plus size={17} aria-hidden="true" />
-              Item
+              {t("Item")}
             </button>
           </div>
         }
@@ -431,7 +439,14 @@ function Inventory({ token }: { token: string }) {
             "Action",
           ]}
           rows={data.map((x) => [
-            x.name,
+            <>
+              <b>{name(x)}</b>
+              {x.nameKu && language === "en" && (
+                <span className="sorani-name" lang="ckb" dir="rtl">
+                  {x.nameKu}
+                </span>
+              )}
+            </>,
             x.unit,
             `${x.currentQuantityBase} ${x.baseUnit}`,
             `${x.minimumQuantityBase} ${x.baseUnit}`,
@@ -450,18 +465,18 @@ function Inventory({ token }: { token: string }) {
                 }}
               >
                 <SlidersHorizontal size={15} aria-hidden="true" />
-                Adjust
+                {t("Adjust")}
               </button>
               <button className="table-action" onClick={() => openEditor(x)}>
                 <Pencil size={15} aria-hidden="true" />
-                Edit
+                {t("Edit")}
               </button>
               <button
                 className="table-action danger"
                 onClick={() => void deleteItem(x)}
               >
                 <Trash2 size={15} aria-hidden="true" />
-                Delete
+                {t("Delete")}
               </button>
             </div>,
           ])}
@@ -480,7 +495,7 @@ function Inventory({ token }: { token: string }) {
           ]}
           rows={moves.data.map((x) => [
             new Date(x.createdAt).toLocaleString(),
-            x.itemName,
+            name({ name: x.itemName, nameKu: x.itemNameKu }),
             x.movementType,
             x.quantityBase,
             x.beforeQuantityBase,
@@ -496,23 +511,25 @@ function Inventory({ token }: { token: string }) {
             <header>
               <div>
                 <h2>
-                  {selectedItem ? "Edit inventory item" : "New inventory item"}
+                  {t(
+                    selectedItem ? "Edit inventory item" : "New inventory item",
+                  )}
                 </h2>
                 <small>
-                  Stock quantities are stored in the shown base unit.
+                  {t("Stock quantities are stored in the shown base unit.")}
                 </small>
               </div>
               <button
                 className="icon-button"
                 onClick={closeEditor}
-                aria-label="Close inventory editor"
+                aria-label={t("Close inventory editor")}
               >
                 <X size={20} aria-hidden="true" />
               </button>
             </header>
             <form className="form-grid" onSubmit={saveItem}>
               <label>
-                Ingredient name
+                {t("Ingredient name")}
                 <input
                   name="name"
                   defaultValue={selectedItem?.name ?? ""}
@@ -522,27 +539,37 @@ function Inventory({ token }: { token: string }) {
                 />
               </label>
               <label>
-                Unit
+                {t("Kurdish name (Sorani)")} <small>{t("optional")}</small>
+                <input
+                  name="nameKu"
+                  lang="ckb"
+                  dir="rtl"
+                  defaultValue={selectedItem?.nameKu ?? ""}
+                  maxLength={100}
+                />
+              </label>
+              <label>
+                {t("Unit")}
                 <select
                   name="unit"
                   value={selectedUnit}
                   onChange={(event) => setSelectedUnit(event.target.value)}
                 >
-                  <option value="kg">Kilogram (kg)</option>
-                  <option value="g">Gram (g)</option>
-                  <option value="liter">Liter</option>
-                  <option value="ml">Milliliter (ml)</option>
-                  <option value="piece">Piece</option>
-                  <option value="box">Box</option>
-                  <option value="bottle">Bottle</option>
+                  <option value="kg">{t("Kilogram")} (kg)</option>
+                  <option value="g">{t("Gram")} (g)</option>
+                  <option value="liter">{t("Liter")}</option>
+                  <option value="ml">{t("Milliliter")} (ml)</option>
+                  <option value="piece">{t("Piece")}</option>
+                  <option value="box">{t("Box")}</option>
+                  <option value="bottle">{t("Bottle")}</option>
                 </select>
               </label>
               <label>
-                Base unit
+                {t("Base unit")}
                 <input value={baseUnit} readOnly aria-readonly="true" />
               </label>
               <label>
-                Low-stock level ({baseUnit})
+                {t("Low-stock level ({unit})", { unit: baseUnit })}
                 <input
                   name="minimumQuantityBase"
                   type="number"
@@ -553,7 +580,7 @@ function Inventory({ token }: { token: string }) {
                 />
               </label>
               <label>
-                Purchase cost (IQD)
+                {t("Purchase cost (IQD)")}
                 <input
                   name="purchaseCost"
                   type="number"
@@ -569,16 +596,16 @@ function Inventory({ token }: { token: string }) {
                   type="checkbox"
                   defaultChecked={selectedItem?.active ?? true}
                 />
-                Item is active
+                {t("Item is active")}
               </label>
               {dialogError && <p className="error">{dialogError}</p>}
               <div className="modal-actions">
                 <button type="button" onClick={closeEditor} disabled={saving}>
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button className="primary" disabled={saving}>
                   <Save size={17} aria-hidden="true" />
-                  {saving ? "Saving…" : "Save item"}
+                  {t(saving ? "Saving…" : "Save item")}
                 </button>
               </div>
             </form>
@@ -590,33 +617,36 @@ function Inventory({ token }: { token: string }) {
           <section className="modal" aria-modal="true" role="dialog">
             <header>
               <div>
-                <h2>Adjust stock</h2>
+                <h2>{t("Adjust stock")}</h2>
                 <small>
-                  {adjusting.name} · Current: {adjusting.currentQuantityBase}{" "}
-                  {adjusting.baseUnit}
+                  {name(adjusting)} ·{" "}
+                  {t("Current: {quantity} {unit}", {
+                    quantity: adjusting.currentQuantityBase,
+                    unit: adjusting.baseUnit,
+                  })}
                 </small>
               </div>
               <button
                 className="icon-button"
                 onClick={() => setAdjusting(null)}
                 disabled={adjustmentSaving}
-                aria-label="Close stock adjustment"
+                aria-label={t("Close stock adjustment")}
               >
                 <X size={20} aria-hidden="true" />
               </button>
             </header>
             <form className="form-grid" onSubmit={saveAdjustment}>
               <label>
-                Adjustment type
+                {t("Adjustment type")}
                 <select name="type" defaultValue="MANUAL_IN">
-                  <option value="MANUAL_IN">Add stock</option>
-                  <option value="MANUAL_OUT">Remove stock</option>
-                  <option value="WASTE">Record waste</option>
-                  <option value="CORRECTION">Positive correction</option>
+                  <option value="MANUAL_IN">{t("Add stock")}</option>
+                  <option value="MANUAL_OUT">{t("Remove stock")}</option>
+                  <option value="WASTE">{t("Record waste")}</option>
+                  <option value="CORRECTION">{t("Positive correction")}</option>
                 </select>
               </label>
               <label>
-                Quantity ({adjusting.baseUnit})
+                {t("Quantity ({unit})", { unit: adjusting.baseUnit })}
                 <input
                   name="quantityBase"
                   type="number"
@@ -628,10 +658,10 @@ function Inventory({ token }: { token: string }) {
                 />
               </label>
               <label>
-                Reason or note
+                {t("Reason or note")}
                 <input
                   name="note"
-                  defaultValue="Stock adjustment"
+                  defaultValue={t("Stock adjustment")}
                   minLength={1}
                   maxLength={300}
                   required
@@ -644,11 +674,11 @@ function Inventory({ token }: { token: string }) {
                   onClick={() => setAdjusting(null)}
                   disabled={adjustmentSaving}
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button className="primary" disabled={adjustmentSaving}>
                   <Save size={17} aria-hidden="true" />
-                  {adjustmentSaving ? "Saving…" : "Save adjustment"}
+                  {t(adjustmentSaving ? "Saving…" : "Save adjustment")}
                 </button>
               </div>
             </form>
@@ -659,6 +689,7 @@ function Inventory({ token }: { token: string }) {
   );
 }
 function Purchases({ token }: { token: string }) {
+  const { t, name } = useI18n();
   const list = useData<PurchaseRow[]>(
     useCallback(() => window.cashierOS.purchases(token), [token]),
     [],
@@ -674,7 +705,7 @@ function Purchases({ token }: { token: string }) {
   const selectedItem = stock.data.find((item) => item.id === selectedItemId);
   async function openPurchase() {
     if (!stock.data.length) {
-      await appAlert("Create an inventory item first.");
+      await appAlert(t("Create an inventory item first."));
       return;
     }
     setSelectedItemId(stock.data[0]!.id);
@@ -722,7 +753,7 @@ function Purchases({ token }: { token: string }) {
           <div className="actions">
             <button className="primary" onClick={() => void openPurchase()}>
               <PackagePlus size={17} aria-hidden="true" />
-              Purchase
+              {t("Purchase")}
             </button>
           </div>
         }
@@ -743,21 +774,23 @@ function Purchases({ token }: { token: string }) {
           <section className="modal" aria-modal="true" role="dialog">
             <header>
               <div>
-                <h2>New purchase</h2>
-                <small>Receive inventory and record its total cost.</small>
+                <h2>{t("New purchase")}</h2>
+                <small>
+                  {t("Receive inventory and record its total cost.")}
+                </small>
               </div>
               <button
                 className="icon-button"
                 onClick={closePurchase}
                 disabled={purchaseSaving}
-                aria-label="Close purchase form"
+                aria-label={t("Close purchase form")}
               >
                 <X size={20} aria-hidden="true" />
               </button>
             </header>
             <form className="form-grid" onSubmit={savePurchase}>
               <label>
-                Inventory item
+                {t("Inventory item")}
                 <select
                   name="inventoryItemId"
                   value={selectedItemId}
@@ -766,28 +799,30 @@ function Purchases({ token }: { token: string }) {
                 >
                   {stock.data.map((item) => (
                     <option value={item.id} key={item.id}>
-                      {item.name} ({item.baseUnit})
-                      {item.active ? "" : " · inactive"}
+                      {name(item)} ({item.baseUnit})
+                      {item.active ? "" : ` · ${t("inactive")}`}
                     </option>
                   ))}
                 </select>
                 {selectedItem && (
                   <small>
-                    Current stock: {selectedItem.currentQuantityBase}{" "}
-                    {selectedItem.baseUnit}
+                    {t("Current stock: {quantity} {unit}", {
+                      quantity: selectedItem.currentQuantityBase,
+                      unit: selectedItem.baseUnit,
+                    })}
                   </small>
                 )}
               </label>
               <label>
-                Supplier <small>optional</small>
+                {t("Supplier")} <small>{t("optional")}</small>
                 <input
                   name="supplierName"
-                  defaultValue="Local supplier"
+                  defaultValue={t("Local supplier")}
                   maxLength={100}
                 />
               </label>
               <label>
-                Purchase date and time
+                {t("Purchase date and time")}
                 <input
                   name="purchasedAt"
                   type="datetime-local"
@@ -796,7 +831,9 @@ function Purchases({ token }: { token: string }) {
                 />
               </label>
               <label>
-                Quantity ({selectedItem?.baseUnit ?? "base unit"})
+                {t("Quantity ({unit})", {
+                  unit: selectedItem?.baseUnit ?? t("base unit"),
+                })}
                 <input
                   name="quantityBase"
                   type="number"
@@ -807,7 +844,7 @@ function Purchases({ token }: { token: string }) {
                 />
               </label>
               <label>
-                Total cost (IQD)
+                {t("Total cost (IQD)")}
                 <input
                   name="lineTotal"
                   type="number"
@@ -824,11 +861,11 @@ function Purchases({ token }: { token: string }) {
                   onClick={closePurchase}
                   disabled={purchaseSaving}
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button className="primary" disabled={purchaseSaving}>
                   <Save size={17} aria-hidden="true" />
-                  {purchaseSaving ? "Saving…" : "Save purchase"}
+                  {t(purchaseSaving ? "Saving…" : "Save purchase")}
                 </button>
               </div>
             </form>
@@ -1693,17 +1730,19 @@ function Metric({
   value: React.ReactNode;
   tone?: string;
 }) {
+  const { t } = useI18n();
   return (
     <article className={`metric ${tone || ""}`}>
-      <small>{label}</small>
+      <small>{t(label)}</small>
       <strong>{value}</strong>
     </article>
   );
 }
 function Status({ value }: { value: string }) {
+  const { t } = useI18n();
   return (
     <span className={`status ${value.toLowerCase()}`}>
-      {value.replaceAll("_", " ")}
+      {t(value.replaceAll("_", " "))}
     </span>
   );
 }
@@ -1714,13 +1753,14 @@ function DataTable({
   heads: string[];
   rows: React.ReactNode[][];
 }) {
+  const { t } = useI18n();
   return (
     <div className="data-table">
       <table>
         <thead>
           <tr>
             {heads.map((x) => (
-              <th key={x}>{x}</th>
+              <th key={x}>{t(x)}</th>
             ))}
           </tr>
         </thead>
@@ -1736,8 +1776,8 @@ function DataTable({
       </table>
       {!rows.length && (
         <div className="empty">
-          <b>No records yet</b>
-          <span>New activity will appear here.</span>
+          <b>{t("No records yet")}</b>
+          <span>{t("New activity will appear here.")}</span>
         </div>
       )}
     </div>
@@ -1752,15 +1792,16 @@ function Setting({
   value: string;
   onSave: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const [current, setCurrent] = useState(value);
   useEffect(() => setCurrent(value), [value]);
   return (
     <label className="setting">
-      <span>{label}</span>
+      <span>{t(label)}</span>
       <input value={current} onChange={(e) => setCurrent(e.target.value)} />
       <button onClick={() => onSave(current)}>
         <Save size={15} aria-hidden="true" />
-        Save
+        {t("Save")}
       </button>
     </label>
   );

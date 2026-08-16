@@ -17,6 +17,7 @@ export interface Category {
   id: UUID;
   name: string;
   nameAr: string | null;
+  nameKu: string | null;
   displayOrder: number;
   active: boolean;
 }
@@ -96,6 +97,7 @@ export interface CashierApi {
       id?: UUID;
       name: string;
       nameAr?: string;
+      nameKu?: string;
       displayOrder: number;
       active: boolean;
     },
@@ -144,6 +146,7 @@ export interface CashierApi {
     input: {
       id?: UUID;
       name: string;
+      nameKu?: string;
       unit: string;
       baseUnit: "mg" | "ml" | "piece";
       minimumQuantityBase: number;
@@ -255,6 +258,7 @@ export interface CashierApi {
     productId: UUID,
     data: ArrayBuffer,
   ): Promise<string>;
+  removeProductImage(token: string, productId: UUID): Promise<void>;
   reprintOrder(token: string, orderId: UUID): Promise<UUID>;
   voidOrder(
     token: string,

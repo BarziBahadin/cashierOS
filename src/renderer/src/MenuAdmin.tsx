@@ -1,26 +1,30 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ChefHat,
   Eye,
   EyeOff,
   ImagePlus,
+  ImageOff,
   PackageCheck,
   PackageX,
   Pencil,
   Plus,
   Save,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
 import type { InventoryRow, MenuSnapshot, Product } from "../../shared/domain";
-import { appAlert, appConfirm, appPrompt } from "./dialogs";
+import { appAlert } from "./dialogs";
 import { errorMessage, formatIQD } from "./lib";
+import { useI18n } from "./i18n";
 
 type RecipeDraftRow = {
   key: number;
   inventoryItemId: string;
   quantityBase: string;
 };
+type CategoryDraft = MenuSnapshot["categories"][number];
 let nextRecipeRowKey = 1;
 
 export function MenuAdmin({
@@ -30,23 +34,52 @@ export function MenuAdmin({
   token: string;
   onChanged: () => void;
 }) {
+  const { t, name, language } = useI18n();
   const [menu, setMenu] = useState<MenuSnapshot>({
     categories: [],
     products: [],
   });
   const [stock, setStock] = useState<InventoryRow[]>([]);
   const [error, setError] = useState("");
-  const [mode, setMode] = useState<"list" | "category">("list");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [mode, setMode] = useState<"list" | "category" | "categories">("list");
+  const [categoryDrafts, setCategoryDrafts] = useState<CategoryDraft[]>([]);
+  const [categoryError, setCategoryError] = useState("");
+  const [categorySaving, setCategorySaving] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | "new" | null>(
     null,
   );
   const [productError, setProductError] = useState("");
   const [productSaving, setProductSaving] = useState(false);
+  const [productImageFile, setProductImageFile] = useState<File | null>(null);
+  const [removeProductPhoto, setRemoveProductPhoto] = useState(false);
   const [recipeProduct, setRecipeProduct] = useState<Product | null>(null);
   const [recipeRows, setRecipeRows] = useState<RecipeDraftRow[]>([]);
   const [recipeError, setRecipeError] = useState("");
   const [recipeLoading, setRecipeLoading] = useState(false);
   const [recipeSaving, setRecipeSaving] = useState(false);
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
+  const visibleProducts = normalizedSearch
+    ? menu.products.filter((product) => {
+        const category = menu.categories.find(
+          (candidate) => candidate.id === product.categoryId,
+        );
+        return [
+          product.name,
+          product.nameKu,
+          product.nameAr,
+          category?.name,
+          category?.nameKu,
+          category?.nameAr,
+          product.destination,
+          String(product.price),
+        ].some((value) =>
+          String(value ?? "")
+            .toLocaleLowerCase()
+            .includes(normalizedSearch),
+        );
+      })
+    : menu.products;
   async function load() {
     try {
       const [m, i] = await Promise.all([
@@ -68,7 +101,8 @@ export function MenuAdmin({
     try {
       await window.cashierOS.saveCategory(token, {
         name: String(d.get("name")),
-        nameAr: String(d.get("nameAr") || ""),
+        nameAr: "",
+        nameKu: String(d.get("nameKu") || ""),
         displayOrder: Number(d.get("order")),
         active: true,
       });
@@ -82,12 +116,16 @@ export function MenuAdmin({
   const selectedProduct = editingProduct === "new" ? null : editingProduct;
   function openProductEditor(product: Product | "new") {
     setProductError("");
+    setProductImageFile(null);
+    setRemoveProductPhoto(false);
     setEditingProduct(product);
   }
   function closeProductEditor() {
     if (productSaving) return;
     setEditingProduct(null);
     setProductError("");
+    setProductImageFile(null);
+    setRemoveProductPhoto(false);
   }
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,7 +133,7 @@ export function MenuAdmin({
     setProductSaving(true);
     setProductError("");
     try {
-      await window.cashierOS.saveProduct(token, {
+      const productId = await window.cashierOS.saveProduct(token, {
         ...(selectedProduct ? { id: selectedProduct.id } : {}),
         categoryId: String(d.get("category")),
         name: String(d.get("name")),
@@ -107,7 +145,19 @@ export function MenuAdmin({
         active: d.get("active") === "on",
         available: d.get("available") === "on",
       });
+      if (removeProductPhoto && selectedProduct?.imagePath) {
+        await window.cashierOS.removeProductImage(token, productId);
+      }
+      if (productImageFile) {
+        await window.cashierOS.uploadProductImage(
+          token,
+          productId,
+          await productImageFile.arrayBuffer(),
+        );
+      }
       setEditingProduct(null);
+      setProductImageFile(null);
+      setRemoveProductPhoto(false);
       await load();
       onChanged();
     } catch (e) {
@@ -116,24 +166,9 @@ export function MenuAdmin({
       setProductSaving(false);
     }
   }
-  async function image(product: Product, event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      await window.cashierOS.uploadProductImage(
-        token,
-        product.id,
-        await file.arrayBuffer(),
-      );
-      await load();
-      onChanged();
-    } catch (e) {
-      await appAlert(errorMessage(e));
-    }
-  }
   async function openRecipe(product: Product) {
     if (!stock.length)
-      return await appAlert("Create inventory ingredients first.");
+      return await appAlert(t("Create inventory ingredients first."));
     setRecipeProduct(product);
     setRecipeRows([]);
     setRecipeError("");
@@ -194,7 +229,7 @@ export function MenuAdmin({
     if (!recipeProduct) return;
     const ingredientIds = recipeRows.map((row) => row.inventoryItemId);
     if (new Set(ingredientIds).size !== ingredientIds.length) {
-      setRecipeError("Each ingredient can only appear once in a recipe.");
+      setRecipeError(t("Each ingredient can only appear once in a recipe."));
       return;
     }
     const items = recipeRows.map((row) => ({
@@ -208,7 +243,7 @@ export function MenuAdmin({
       )
     ) {
       setRecipeError(
-        "Every ingredient quantity must be a positive whole number.",
+        t("Every ingredient quantity must be a positive whole number."),
       );
       return;
     }
@@ -247,48 +282,70 @@ export function MenuAdmin({
       await appAlert(errorMessage(e));
     }
   }
-  async function editCategory() {
-    const selected = await appPrompt(
-      `Category to edit:\n${menu.categories.map((c) => c.name).join(", ")}`,
+  function openCategoryEditor() {
+    setCategoryError("");
+    setCategoryDrafts(menu.categories.map((category) => ({ ...category })));
+    setMode("categories");
+  }
+  function updateCategoryDraft(
+    id: string,
+    field: "name" | "nameKu" | "displayOrder" | "active",
+    value: string | number | boolean,
+  ) {
+    setCategoryDrafts((categories) =>
+      categories.map((category) =>
+        category.id === id ? { ...category, [field]: value } : category,
+      ),
     );
-    const item = menu.categories.find(
-      (c) => c.name.toLowerCase() === selected?.toLowerCase(),
-    );
-    if (!item) return;
-    const name = await appPrompt("Category name", item.name);
-    if (!name) return;
+  }
+  async function saveCategories(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (categoryDrafts.some((category) => !category.name.trim())) {
+      setCategoryError(t("Every category needs an English name."));
+      return;
+    }
+    setCategorySaving(true);
+    setCategoryError("");
     try {
-      await window.cashierOS.saveCategory(token, {
-        id: item.id,
-        name,
-        nameAr: item.nameAr ?? "",
-        displayOrder: Number(
-          await appPrompt("Display order", String(item.displayOrder)),
+      await Promise.all(
+        categoryDrafts.map((category) =>
+          window.cashierOS.saveCategory(token, {
+            id: category.id,
+            name: category.name.trim(),
+            nameAr: category.nameAr ?? "",
+            nameKu: category.nameKu?.trim() ?? "",
+            displayOrder: category.displayOrder,
+            active: category.active,
+          }),
         ),
-        active: await appConfirm("Keep this category active?"),
-      });
+      );
+      setMode("list");
       await load();
       onChanged();
     } catch (e) {
-      await appAlert(errorMessage(e));
+      setCategoryError(errorMessage(e));
+    } finally {
+      setCategorySaving(false);
     }
   }
   return (
     <section className="admin-page full">
       <header className="page-title">
         <div>
-          <p className="eyebrow">ADMINISTRATION</p>
-          <h1>Menu management</h1>
-          <p>One menu powers cashier cards, recipes and printer routing.</p>
+          <p className="eyebrow">{t("ADMINISTRATION")}</p>
+          <h1>{t("Menu management")}</h1>
+          <p>
+            {t("One menu powers cashier cards, recipes and printer routing.")}
+          </p>
         </div>
         <div className="actions">
-          <button onClick={() => void editCategory()}>
+          <button onClick={openCategoryEditor}>
             <Pencil size={16} aria-hidden="true" />
-            Edit categories
+            {t("Edit categories")}
           </button>
           <button onClick={() => setMode("category")}>
             <Plus size={17} aria-hidden="true" />
-            Category
+            {t("Category")}
           </button>
           <button
             className="primary"
@@ -296,24 +353,24 @@ export function MenuAdmin({
             disabled={!menu.categories.length}
           >
             <Plus size={17} aria-hidden="true" />
-            Menu item
+            {t("Menu item")}
           </button>
         </div>
       </header>
       {error && <p className="error banner admin-banner">{error}</p>}
       {mode === "category" && (
-        <Editor title="New category" onCancel={() => setMode("list")}>
+        <Editor title={t("New category")} onCancel={() => setMode("list")}>
           <form onSubmit={category} className="form-grid">
             <label>
-              Name
+              {t("Name")}
               <input name="name" required autoFocus />
             </label>
             <label>
-              Arabic name <small>optional</small>
-              <input name="nameAr" dir="rtl" />
+              {t("Kurdish name (Sorani)")} <small>{t("optional")}</small>
+              <input name="nameKu" lang="ckb" dir="rtl" />
             </label>
             <label>
-              Display order
+              {t("Display order")}
               <input
                 name="order"
                 type="number"
@@ -321,18 +378,124 @@ export function MenuAdmin({
                 defaultValue={menu.categories.length}
               />
             </label>
-            <button className="primary">Save category</button>
+            <button className="primary">{t("Save category")}</button>
+          </form>
+        </Editor>
+      )}
+      {mode === "categories" && (
+        <Editor
+          title={t("Edit categories")}
+          onCancel={() => !categorySaving && setMode("list")}
+          wide
+        >
+          <form className="category-table-form" onSubmit={saveCategories}>
+            <div className="data-table category-edit-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("Name")}</th>
+                    <th>{t("Kurdish name (Sorani)")}</th>
+                    <th>{t("Display order")}</th>
+                    <th>{t("Active")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {categoryDrafts.map((category, index) => (
+                    <tr key={category.id}>
+                      <td>
+                        <input
+                          value={category.name}
+                          onChange={(event) =>
+                            updateCategoryDraft(
+                              category.id,
+                              "name",
+                              event.target.value,
+                            )
+                          }
+                          maxLength={100}
+                          required
+                          autoFocus={index === 0}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          value={category.nameKu ?? ""}
+                          onChange={(event) =>
+                            updateCategoryDraft(
+                              category.id,
+                              "nameKu",
+                              event.target.value,
+                            )
+                          }
+                          maxLength={100}
+                          lang="ckb"
+                          dir="rtl"
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={category.displayOrder}
+                          onChange={(event) =>
+                            updateCategoryDraft(
+                              category.id,
+                              "displayOrder",
+                              Number(event.target.value),
+                            )
+                          }
+                          required
+                        />
+                      </td>
+                      <td>
+                        <label className="table-check">
+                          <input
+                            type="checkbox"
+                            checked={category.active}
+                            onChange={(event) =>
+                              updateCategoryDraft(
+                                category.id,
+                                "active",
+                                event.target.checked,
+                              )
+                            }
+                          />
+                          <span>
+                            {t(category.active ? "Active" : "Inactive")}
+                          </span>
+                        </label>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {categoryError && <p className="error">{categoryError}</p>}
+            <div className="modal-actions">
+              <button
+                type="button"
+                onClick={() => setMode("list")}
+                disabled={categorySaving}
+              >
+                {t("Cancel")}
+              </button>
+              <button className="primary" disabled={categorySaving}>
+                <Save size={17} aria-hidden="true" />
+                {t(categorySaving ? "Saving…" : "Save changes")}
+              </button>
+            </div>
           </form>
         </Editor>
       )}
       {editingProduct && (
         <Editor
-          title={selectedProduct ? "Edit menu item" : "New menu item"}
+          title={t(selectedProduct ? "Edit menu item" : "New menu item")}
           onCancel={closeProductEditor}
         >
           <form onSubmit={saveProduct} className="form-grid">
             <label>
-              Name
+              {t("Name")}
               <input
                 name="name"
                 defaultValue={selectedProduct?.name ?? ""}
@@ -342,7 +505,7 @@ export function MenuAdmin({
               />
             </label>
             <label>
-              Kurdish name (Sorani) <small>optional</small>
+              {t("Kurdish name (Sorani)")} <small>{t("optional")}</small>
               <input
                 name="nameKu"
                 lang="ckb"
@@ -352,7 +515,7 @@ export function MenuAdmin({
               />
             </label>
             <label>
-              Category
+              {t("Category")}
               <select
                 name="category"
                 defaultValue={
@@ -361,13 +524,13 @@ export function MenuAdmin({
               >
                 {menu.categories.map((c) => (
                   <option value={c.id} key={c.id}>
-                    {c.name}
+                    {name(c)}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Price (IQD)
+              {t("Price (IQD)")}
               <input
                 name="price"
                 type="number"
@@ -378,17 +541,17 @@ export function MenuAdmin({
               />
             </label>
             <label>
-              Preparation station
+              {t("Preparation station")}
               <select
                 name="destination"
                 defaultValue={selectedProduct?.destination ?? "KITCHEN"}
               >
-                <option value="KITCHEN">Kitchen</option>
-                <option value="CAFE">Cafe</option>
+                <option value="KITCHEN">{t("Kitchen")}</option>
+                <option value="CAFE">{t("Cafe")}</option>
               </select>
             </label>
             <label>
-              Display order
+              {t("Display order")}
               <input
                 name="order"
                 type="number"
@@ -400,13 +563,61 @@ export function MenuAdmin({
                 required
               />
             </label>
+            <label>
+              {t("Product photo")} <small>{t("optional")}</small>
+              {selectedProduct?.imagePath && !removeProductPhoto && (
+                <span className="product-photo-preview">
+                  <img
+                    src={`cashier-media://products/${selectedProduct.id}`}
+                    alt={t("Current product photo")}
+                  />
+                  <small>{t("Current photo")}</small>
+                  <button
+                    type="button"
+                    className="remove-photo-button"
+                    onClick={() => {
+                      setProductImageFile(null);
+                      setRemoveProductPhoto(true);
+                    }}
+                  >
+                    <ImageOff size={16} aria-hidden="true" />
+                    {t("Remove photo")}
+                  </button>
+                </span>
+              )}
+              {selectedProduct?.imagePath && removeProductPhoto && (
+                <span className="photo-removal-note">
+                  {t("Photo will be removed when you save.")}
+                  <button
+                    type="button"
+                    onClick={() => setRemoveProductPhoto(false)}
+                  >
+                    {t("Undo")}
+                  </button>
+                </span>
+              )}
+              <span className="product-photo-input">
+                <ImagePlus size={18} aria-hidden="true" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) =>
+                    (() => {
+                      setProductImageFile(event.target.files?.[0] ?? null);
+                      if (event.target.files?.[0]) setRemoveProductPhoto(false);
+                    })()
+                  }
+                />
+              </span>
+              {productImageFile && <small>{productImageFile.name}</small>}
+            </label>
             <label className="check-row">
               <input
                 name="available"
                 type="checkbox"
                 defaultChecked={selectedProduct?.available ?? true}
               />
-              Available for sale
+              {t("Available for sale")}
             </label>
             <label className="check-row">
               <input
@@ -414,7 +625,7 @@ export function MenuAdmin({
                 type="checkbox"
                 defaultChecked={selectedProduct?.active ?? true}
               />
-              Visible on the menu
+              {t("Visible on the menu")}
             </label>
             {productError && <p className="error">{productError}</p>}
             <div className="modal-actions">
@@ -423,42 +634,59 @@ export function MenuAdmin({
                 onClick={closeProductEditor}
                 disabled={productSaving}
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button className="primary" disabled={productSaving}>
                 <Save size={17} aria-hidden="true" />
-                {productSaving ? "Saving…" : "Save menu item"}
+                {t(productSaving ? "Saving…" : "Save menu item")}
               </button>
             </div>
           </form>
         </Editor>
       )}
-      <div className="data-table">
+      <div className="menu-search-bar">
+        <Search size={18} aria-hidden="true" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder={t("Search menu items…")}
+          aria-label={t("Search menu items")}
+        />
+        {searchQuery && (
+          <button type="button" onClick={() => setSearchQuery("")}>
+            {t("Clear")}
+          </button>
+        )}
+      </div>
+      <div className="data-table menu-products-table">
         <table>
           <thead>
             <tr>
-              <th>Item</th>
-              <th>Category</th>
-              <th>Station</th>
-              <th>Price</th>
-              <th>Configuration</th>
+              <th>{t("Item")}</th>
+              <th>{t("Category")}</th>
+              <th>{t("Station")}</th>
+              <th>{t("Price")}</th>
+              <th>{t("Configuration")}</th>
             </tr>
           </thead>
           <tbody>
-            {menu.products.map((p) => (
+            {visibleProducts.map((p) => (
               <tr key={p.id}>
                 <td>
-                  <b>{p.name}</b>
-                  {p.nameKu && (
+                  <b>{name(p)}</b>
+                  {p.nameKu && language === "en" && (
                     <span className="sorani-name" lang="ckb" dir="rtl">
                       {p.nameKu}
                     </span>
                   )}
                   <br />
-                  <small>{p.available ? "Available" : "Out of stock"}</small>
+                  <small>{t(p.available ? "Available" : "Out of stock")}</small>
                 </td>
                 <td>
-                  {menu.categories.find((c) => c.id === p.categoryId)?.name}
+                  {menu.categories.find((c) => c.id === p.categoryId)
+                    ? name(menu.categories.find((c) => c.id === p.categoryId)!)
+                    : ""}
                 </td>
                 <td>
                   <i className={`station ${p.destination.toLowerCase()}`} />
@@ -472,14 +700,14 @@ export function MenuAdmin({
                       onClick={() => void openRecipe(p)}
                     >
                       <ChefHat size={15} aria-hidden="true" />
-                      Recipe
+                      {t("Recipe")}
                     </button>
                     <button
                       className="table-action"
                       onClick={() => openProductEditor(p)}
                     >
                       <Pencil size={15} aria-hidden="true" />
-                      Edit
+                      {t("Edit")}
                     </button>
                     <button
                       className="table-action"
@@ -490,7 +718,7 @@ export function MenuAdmin({
                       ) : (
                         <PackageCheck size={15} aria-hidden="true" />
                       )}
-                      {p.available ? "Out of stock" : "Make available"}
+                      {t(p.available ? "Out of stock" : "Make available")}
                     </button>
                     <button
                       className="table-action danger"
@@ -501,17 +729,8 @@ export function MenuAdmin({
                       ) : (
                         <Eye size={15} aria-hidden="true" />
                       )}
-                      {p.active ? "Hide" : "Activate"}
+                      {t(p.active ? "Hide" : "Activate")}
                     </button>
-                    <label className="table-action upload">
-                      <ImagePlus size={15} aria-hidden="true" />
-                      Image
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => void image(p, e)}
-                      />
-                    </label>
                   </div>
                 </td>
               </tr>
@@ -520,8 +739,14 @@ export function MenuAdmin({
         </table>
         {!menu.products.length && (
           <div className="empty">
-            <b>No menu items yet</b>
-            <span>Create a category, then add the first item.</span>
+            <b>{t("No menu items yet")}</b>
+            <span>{t("Create a category, then add the first item.")}</span>
+          </div>
+        )}
+        {!!menu.products.length && !visibleProducts.length && (
+          <div className="empty">
+            <b>{t("No matching menu items")}</b>
+            <span>{t("Try another name, category, or station.")}</span>
           </div>
         )}
       </div>
@@ -534,13 +759,13 @@ export function MenuAdmin({
           >
             <header>
               <div>
-                <h2>Recipe</h2>
-                <small>{recipeProduct.name}</small>
+                <h2>{t("Recipe")}</h2>
+                <small>{name(recipeProduct)}</small>
               </div>
               <button
                 className="icon-button"
                 onClick={closeRecipe}
-                aria-label="Close recipe editor"
+                aria-label={t("Close recipe editor")}
               >
                 <X size={20} aria-hidden="true" />
               </button>
@@ -548,10 +773,10 @@ export function MenuAdmin({
             <form className="form-grid" onSubmit={saveRecipe}>
               <div className="recipe-heading">
                 <div>
-                  <b>Ingredients</b>
+                  <b>{t("Ingredients")}</b>
                   <small>
                     {" "}
-                    Quantity is entered in each ingredient's base unit.
+                    {t("Quantity is entered in each ingredient's base unit.")}
                   </small>
                 </div>
                 <button
@@ -560,11 +785,11 @@ export function MenuAdmin({
                   disabled={recipeLoading}
                 >
                   <Plus size={16} aria-hidden="true" />
-                  Add ingredient
+                  {t("Add ingredient")}
                 </button>
               </div>
               {recipeLoading ? (
-                <p className="muted">Loading recipe…</p>
+                <p className="muted">{t("Loading recipe…")}</p>
               ) : (
                 <div className="recipe-rows">
                   {recipeRows.map((row) => {
@@ -574,7 +799,7 @@ export function MenuAdmin({
                     return (
                       <div className="recipe-row" key={row.key}>
                         <label>
-                          Ingredient
+                          {t("Ingredient")}
                           <select
                             value={row.inventoryItemId}
                             onChange={(event) =>
@@ -587,14 +812,16 @@ export function MenuAdmin({
                           >
                             {stock.map((ingredient) => (
                               <option value={ingredient.id} key={ingredient.id}>
-                                {ingredient.name}
-                                {ingredient.active ? "" : " (inactive)"}
+                                {name(ingredient)}
+                                {ingredient.active ? "" : ` (${t("inactive")})`}
                               </option>
                             ))}
                           </select>
                         </label>
                         <label>
-                          Quantity ({item?.baseUnit ?? "base unit"})
+                          {t("Quantity ({unit})", {
+                            unit: item?.baseUnit ?? t("base unit"),
+                          })}
                           <input
                             type="number"
                             min="1"
@@ -620,7 +847,9 @@ export function MenuAdmin({
                               ),
                             )
                           }
-                          aria-label={`Remove ${item?.name ?? "ingredient"}`}
+                          aria-label={t("Remove {name}", {
+                            name: item ? name(item) : t("Ingredient"),
+                          })}
                         >
                           <Trash2 size={18} aria-hidden="true" />
                         </button>
@@ -629,8 +858,10 @@ export function MenuAdmin({
                   })}
                   {!recipeRows.length && (
                     <div className="empty recipe-empty">
-                      <b>No ingredients</b>
-                      <span>This product will not deduct inventory.</span>
+                      <b>{t("No ingredients")}</b>
+                      <span>
+                        {t("This product will not deduct inventory.")}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -642,14 +873,14 @@ export function MenuAdmin({
                   onClick={closeRecipe}
                   disabled={recipeSaving}
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button
                   className="primary"
                   disabled={recipeLoading || recipeSaving}
                 >
                   <Save size={17} aria-hidden="true" />
-                  {recipeSaving ? "Saving…" : "Save recipe"}
+                  {t(recipeSaving ? "Saving…" : "Save recipe")}
                 </button>
               </div>
             </form>
@@ -663,17 +894,24 @@ function Editor({
   title,
   onCancel,
   children,
+  wide = false,
 }: {
   title: string;
   onCancel: () => void;
   children: React.ReactNode;
+  wide?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="modal-backdrop">
-      <section className="modal">
+      <section className={`modal ${wide ? "modal-wide" : ""}`}>
         <header>
           <h2>{title}</h2>
-          <button className="icon-button" onClick={onCancel} aria-label="Close">
+          <button
+            className="icon-button"
+            onClick={onCancel}
+            aria-label={t("Close")}
+          >
             <X size={20} aria-hidden="true" />
           </button>
         </header>

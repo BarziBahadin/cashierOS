@@ -105,7 +105,7 @@ export class SqliteMenuRepository implements MenuRepository {
   snapshot(includeInactive = false): MenuSnapshot {
     const categoryRows = this.db
       .prepare(
-        `SELECT id,name,name_ar nameAr,display_order displayOrder,active FROM categories WHERE ${includeInactive ? "1=1" : "active=1"} AND deleted_at IS NULL ORDER BY display_order,name`,
+        `SELECT id,name,name_ar nameAr,name_ku nameKu,display_order displayOrder,active FROM categories WHERE ${includeInactive ? "1=1" : "active=1"} AND deleted_at IS NULL ORDER BY display_order,name`,
       )
       .all() as Array<Omit<Category, "active"> & { active: number }>;
     const products = this.db
@@ -142,20 +142,25 @@ export class SqliteMenuRepository implements MenuRepository {
     }));
   }
   saveCategory(
-    input: Omit<Category, "id"> & { id?: string; active: boolean },
+    input: Omit<Category, "id" | "nameKu"> & {
+      id?: string;
+      nameKu?: string | null;
+      active: boolean;
+    },
     actorId: string,
   ): string {
     const id = input.id ?? randomUUID();
     const now = new Date().toISOString();
     this.db
       .prepare(
-        `INSERT INTO categories(id,name,name_ar,display_order,active,created_at,updated_at,created_by,updated_by,device_id,branch_id)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_ar=excluded.name_ar,display_order=excluded.display_order,active=excluded.active,updated_at=excluded.updated_at,updated_by=excluded.updated_by,version=version+1`,
+        `INSERT INTO categories(id,name,name_ar,name_ku,display_order,active,created_at,updated_at,created_by,updated_by,device_id,branch_id)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_ar=excluded.name_ar,name_ku=excluded.name_ku,display_order=excluded.display_order,active=excluded.active,updated_at=excluded.updated_at,updated_by=excluded.updated_by,version=version+1`,
       )
       .run(
         id,
         input.name,
         input.nameAr,
+        input.nameKu ?? null,
         input.displayOrder,
         input.active ? 1 : 0,
         now,

@@ -27,6 +27,7 @@ import { PosScreen } from "./PosScreen";
 import { MenuAdmin } from "./MenuAdmin";
 import { AdminScreens, type AdminScreen } from "./AdminScreens";
 import { Logo } from "./Logo";
+import { LanguageToggle, useI18n } from "./i18n";
 
 type Screen = "pos" | "menu" | AdminScreen;
 const adminNavigation: Array<{
@@ -59,6 +60,7 @@ const cashierNavigation = adminNavigation.filter((x) =>
 );
 
 export function App() {
+  const { t } = useI18n();
   const [bootstrap, setBootstrap] = useState<BootstrapState | null>(null);
   const [startupError, setStartupError] = useState("");
   const [session, setSession] = useState<{
@@ -72,7 +74,7 @@ export function App() {
   );
   useEffect(() => {
     if (!window.cashierOS) {
-      setStartupError("The secure desktop connection did not load.");
+      setStartupError(t("The secure desktop connection did not load."));
       return;
     }
     void window.cashierOS
@@ -114,16 +116,18 @@ export function App() {
     return (
       <main className="loading">
         <section>
-          <h1>cashierOS could not start</h1>
+          <h1>{t("cashierOS could not start")}</h1>
           <p>{startupError}</p>
           <p className="muted">
-            Restart the application. If the problem continues, contact the
-            administrator.
+            {t(
+              "Restart the application. If the problem continues, contact the administrator.",
+            )}
           </p>
         </section>
       </main>
     );
-  if (!bootstrap) return <main className="loading">Starting cashierOS…</main>;
+  if (!bootstrap)
+    return <main className="loading">{t("Starting cashierOS…")}</main>;
   if (bootstrap.setupRequired)
     return (
       <SetupScreen
@@ -169,10 +173,10 @@ export function App() {
                 return !collapsed;
               })
             }
-            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-label={
-              sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
-            }
+            title={t(sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")}
+            aria-label={t(
+              sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar",
+            )}
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen size={18} aria-hidden="true" />
@@ -191,15 +195,20 @@ export function App() {
             />
           ))}
         </nav>
+        <LanguageToggle compact={sidebarCollapsed} />
         <div className="sidebar-user">
           <span className="avatar">
             {session.user.displayName.slice(0, 1).toUpperCase()}
           </span>
           <span>
             <b>{session.user.displayName}</b>
-            <small>{session.user.role}</small>
+            <small>{t(session.user.role)}</small>
           </span>
-          <button onClick={logout} title="Log out" aria-label="Log out">
+          <button
+            onClick={logout}
+            title={t("Log out")}
+            aria-label={t("Log out")}
+          >
             <LogOut size={18} aria-hidden="true" />
           </button>
         </div>
@@ -251,17 +260,18 @@ function NavigationButton({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const { t } = useI18n();
   const Icon = navigationIcons[item.screen];
   return (
     <button
       className={selected ? "selected" : ""}
       onClick={onSelect}
-      title={item.label}
+      title={t(item.label)}
     >
       <span className="nav-icon">
         <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
       </span>
-      <span className="nav-label">{item.label}</span>
+      <span className="nav-label">{t(item.label)}</span>
     </button>
   );
 }

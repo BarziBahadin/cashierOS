@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { errorMessage } from "./lib";
 import { Logo } from "./Logo";
+import { LanguageToggle, useI18n } from "./i18n";
 
 export function SetupScreen({ onDone }: { onDone: () => void }) {
+  const { t } = useI18n();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -28,30 +30,38 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
   }
   return (
     <main className="welcome">
+      <div className="auth-language-toggle">
+        <LanguageToggle />
+      </div>
       <section className="setup-card">
         <Logo className="setup-logo" />
-        <p className="eyebrow">FIRST RUN</p>
-        <h1>Welcome to cashierOS</h1>
+        <p className="eyebrow">{t("FIRST RUN")}</p>
+        <h1>{t("Welcome to cashierOS")}</h1>
         <p className="muted">
-          Set up the restaurant and first administrator. Everything stays on
-          this computer.
+          {t(
+            "Set up the restaurant and first administrator. Everything stays on this computer.",
+          )}
         </p>
         <form onSubmit={submit} className="form-grid">
           <label>
-            Restaurant name
+            {t("Restaurant name")}
             <input
               name="restaurant"
               required
               autoFocus
-              placeholder="Restaurant name"
+              placeholder={t("Restaurant name")}
             />
           </label>
           <label>
-            Your name
-            <input name="displayName" required placeholder="Manager name" />
+            {t("Your name")}
+            <input
+              name="displayName"
+              required
+              placeholder={t("Manager name")}
+            />
           </label>
           <label>
-            Admin username
+            {t("Admin username")}
             <input
               name="username"
               required
@@ -61,24 +71,24 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
             />
           </label>
           <label>
-            Admin password
+            {t("Admin password")}
             <input
               name="password"
               type="password"
               required
               minLength={8}
               autoComplete="new-password"
-              placeholder="At least 8 characters"
+              placeholder={t("At least 8 characters")}
             />
           </label>
           <label>
-            Currency
+            {t("Currency")}
             <select name="currency" defaultValue="IQD">
               <option value="IQD">IQD — Iraqi dinar</option>
             </select>
           </label>
           <label>
-            Service charge (%)
+            {t("Service charge (%)")}
             <input
               name="service"
               type="number"
@@ -91,7 +101,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           </label>
           {error && <p className="error">{error}</p>}
           <button className="primary wide" disabled={busy}>
-            {busy ? "Creating secure database…" : "Complete setup"}
+            {t(busy ? "Creating secure database…" : "Complete setup")}
           </button>
         </form>
       </section>

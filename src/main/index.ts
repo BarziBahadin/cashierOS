@@ -74,7 +74,7 @@ void app.whenReady().then(() => {
   });
   const development = Boolean(process.env.ELECTRON_RENDERER_URL);
   const contentSecurityPolicy = development
-    ? "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:*"
+    ? "default-src 'self'; img-src 'self' data: cashier-media:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:*"
     : "default-src 'self'; img-src 'self' data: cashier-media:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
   session.defaultSession.webRequest.onHeadersReceived((details, callback) =>
     callback({

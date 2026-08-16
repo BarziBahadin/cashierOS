@@ -95,7 +95,7 @@ export class AdminService {
     return (
       this.db
         .prepare(
-          "SELECT id,name,unit,base_unit baseUnit,current_quantity_base currentQuantityBase,minimum_quantity_base minimumQuantityBase,purchase_cost purchaseCost,active FROM inventory_items WHERE deleted_at IS NULL ORDER BY name",
+          "SELECT id,name,name_ku nameKu,unit,base_unit baseUnit,current_quantity_base currentQuantityBase,minimum_quantity_base minimumQuantityBase,purchase_cost purchaseCost,active FROM inventory_items WHERE deleted_at IS NULL ORDER BY name",
         )
         .all() as (Omit<InventoryRow, "active"> & { active: number })[]
     ).map((x) => ({ ...x, active: x.active === 1 }));
@@ -103,7 +103,7 @@ export class AdminService {
   movements(): MovementRow[] {
     return this.db
       .prepare(
-        `SELECT m.id,i.name itemName,m.movement_type movementType,m.quantity_base quantityBase,m.before_quantity_base beforeQuantityBase,m.after_quantity_base afterQuantityBase,m.reference_type referenceType,m.note,m.created_at createdAt,u.display_name actor FROM inventory_movements m JOIN inventory_items i ON i.id=m.inventory_item_id JOIN users u ON u.id=m.created_by ORDER BY m.created_at DESC LIMIT 1000`,
+        `SELECT m.id,i.name itemName,i.name_ku itemNameKu,m.movement_type movementType,m.quantity_base quantityBase,m.before_quantity_base beforeQuantityBase,m.after_quantity_base afterQuantityBase,m.reference_type referenceType,m.note,m.created_at createdAt,u.display_name actor FROM inventory_movements m JOIN inventory_items i ON i.id=m.inventory_item_id JOIN users u ON u.id=m.created_by ORDER BY m.created_at DESC LIMIT 1000`,
       )
       .all() as MovementRow[];
   }
@@ -111,6 +111,7 @@ export class AdminService {
     input: {
       id?: string;
       name: string;
+      nameKu?: string;
       unit: string;
       baseUnit: "mg" | "ml" | "piece";
       minimumQuantityBase: number;
@@ -127,11 +128,12 @@ export class AdminService {
       .transaction(() => {
         this.db
           .prepare(
-            `INSERT INTO inventory_items(id,name,unit,base_unit,minimum_quantity_base,purchase_cost,active,created_at,updated_at,created_by,updated_by,device_id,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,unit=excluded.unit,base_unit=excluded.base_unit,minimum_quantity_base=excluded.minimum_quantity_base,purchase_cost=excluded.purchase_cost,active=excluded.active,updated_at=excluded.updated_at,updated_by=excluded.updated_by,version=version+1`,
+            `INSERT INTO inventory_items(id,name,name_ku,unit,base_unit,minimum_quantity_base,purchase_cost,active,created_at,updated_at,created_by,updated_by,device_id,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_ku=excluded.name_ku,unit=excluded.unit,base_unit=excluded.base_unit,minimum_quantity_base=excluded.minimum_quantity_base,purchase_cost=excluded.purchase_cost,active=excluded.active,updated_at=excluded.updated_at,updated_by=excluded.updated_by,version=version+1`,
           )
           .run(
             id,
             input.name,
+            input.nameKu ?? null,
             input.unit,
             input.baseUnit,
             input.minimumQuantityBase,

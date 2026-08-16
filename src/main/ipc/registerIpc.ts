@@ -40,6 +40,7 @@ const categorySchema = z.object({
   id: uuid.optional(),
   name: z.string().trim().min(1).max(100),
   nameAr: z.string().trim().max(100).optional(),
+  nameKu: z.string().trim().max(100).optional(),
   displayOrder: z.number().int().min(0).max(10000),
   active: z.boolean(),
 });
@@ -104,6 +105,7 @@ export function registerIpc(deps: {
         ...(input.id ? { id: input.id } : {}),
         name: input.name,
         nameAr: input.nameAr ?? null,
+        nameKu: input.nameKu ?? null,
         displayOrder: input.displayOrder,
         active: input.active,
       },
@@ -201,6 +203,7 @@ export function registerIpc(deps: {
   const inventory = z.object({
     id: uuid.optional(),
     name: z.string().trim().min(1).max(100),
+    nameKu: z.string().trim().max(100).optional(),
     unit: z.enum(["kg", "g", "liter", "ml", "piece", "box", "bottle"]),
     baseUnit: z.enum(["mg", "ml", "piece"]),
     minimumQuantityBase: money,
@@ -213,6 +216,7 @@ export function registerIpc(deps: {
       {
         ...(x.id ? { id: x.id } : {}),
         name: x.name,
+        ...(x.nameKu ? { nameKu: x.nameKu } : {}),
         unit: x.unit,
         baseUnit: x.baseUnit,
         minimumQuantityBase: x.minimumQuantityBase,
@@ -476,6 +480,19 @@ export function registerIpc(deps: {
       { reference },
     );
     return reference;
+  });
+  handle("removeProductImage", async (token, productId) => {
+    const id = uuid.parse(productId),
+      actor = requireUser(token, "menu.manage");
+    await deps.media.removeProductImage(id, actor);
+    deps.auth.audit(
+      actor.id,
+      String(token),
+      "PRODUCT_IMAGE_REMOVED",
+      "product",
+      id,
+      {},
+    );
   });
   handle("reprintOrder", (token, orderId) =>
     deps.admin.reprintOrder(
