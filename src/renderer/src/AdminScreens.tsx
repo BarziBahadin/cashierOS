@@ -111,9 +111,11 @@ const Money = ({ value }: { value: number }) => <>{formatIQD(value)}</>;
 export function AdminScreens({
   screen,
   token,
+  isAdmin,
 }: {
   screen: AdminScreen;
   token: string;
+  isAdmin: boolean;
 }) {
   switch (screen) {
     case "dashboard":
@@ -137,7 +139,7 @@ export function AdminScreens({
     case "auditLogs":
       return <Logs token={token} type="audit" />;
     case "backup":
-      return <Backups token={token} />;
+      return <Backups token={token} isAdmin={isAdmin} />;
     case "settings":
       return <Settings token={token} />;
     case "shift":
@@ -145,6 +147,7 @@ export function AdminScreens({
   }
 }
 function Dashboard({ token }: { token: string }) {
+  const { t } = useI18n();
   const load = useCallback(() => window.cashierOS.dashboard(token), [token]);
   const { data, error } = useData<DashboardData>(load, {
     todaySales: 0,
@@ -168,28 +171,29 @@ function Dashboard({ token }: { token: string }) {
         data.setup.printers < 3) && (
         <section className="setup-checklist">
           <div>
-            <p className="eyebrow">FIRST-RUN CHECKLIST</p>
-            <h2>Finish restaurant setup</h2>
+            <p className="eyebrow">{t("FIRST-RUN CHECKLIST")}</p>
+            <h2>{t("Finish restaurant setup")}</h2>
             <p>
-              Use the matching sidebar modules; no configuration files are
-              required.
+              {t(
+                "Use the matching sidebar modules; no configuration files are required.",
+              )}
             </p>
           </div>
           <ol>
             <li className={data.setup.categories ? "done" : ""}>
-              Create menu categories
+              {t("Create menu categories")}
             </li>
             <li className={data.setup.products ? "done" : ""}>
-              Add menu items and routes
+              {t("Add menu items and routes")}
             </li>
             <li className={data.setup.inventoryItems ? "done" : ""}>
-              Add inventory and recipes if used
+              {t("Add inventory and recipes if used")}
             </li>
             <li className={data.setup.printers >= 3 ? "done" : ""}>
-              Configure Cashier, Kitchen and Cafe printers
+              {t("Configure Cashier, Kitchen and Cafe printers")}
             </li>
             <li className={data.openShifts ? "done" : ""}>
-              Open a cashier shift with opening cash
+              {t("Open a cashier shift with opening cash")}
             </li>
           </ol>
         </section>
@@ -231,6 +235,7 @@ function Dashboard({ token }: { token: string }) {
   );
 }
 function Orders({ token }: { token: string }) {
+  const { t } = useI18n();
   const load = useCallback(() => window.cashierOS.orders(token), [token]);
   const { data, error } = useData<OrderRow[]>(load, []);
   async function reprint(id: string) {
@@ -289,7 +294,7 @@ function Orders({ token }: { token: string }) {
           <div className="row-actions">
             <button className="table-action" onClick={() => void reprint(x.id)}>
               <Printer size={15} aria-hidden="true" />
-              Reprint
+              {t("Reprint")}
             </button>
             {x.status === "PAID" && (
               <button
@@ -297,7 +302,7 @@ function Orders({ token }: { token: string }) {
                 onClick={() => void voidOrder(x.id)}
               >
                 <Ban size={15} aria-hidden="true" />
-                Void
+                {t("Void")}
               </button>
             )}
           </div>,
@@ -876,6 +881,7 @@ function Purchases({ token }: { token: string }) {
   );
 }
 function Accounting({ token }: { token: string }) {
+  const { t } = useI18n();
   const load = useCallback(
     () => window.cashierOS.accounting(token, range()),
     [token],
@@ -911,15 +917,15 @@ function Accounting({ token }: { token: string }) {
           <div className="actions">
             <button onClick={() => entry("CASH_IN")}>
               <ArrowDownToLine size={16} aria-hidden="true" />
-              Cash in
+              {t("Cash in")}
             </button>
             <button onClick={() => entry("CASH_OUT")}>
               <ArrowUpFromLine size={16} aria-hidden="true" />
-              Cash out
+              {t("Cash out")}
             </button>
             <button className="primary" onClick={() => entry("EXPENSE")}>
               <Plus size={17} aria-hidden="true" />
-              Expense
+              {t("Expense")}
             </button>
           </div>
         }
@@ -950,6 +956,7 @@ function Accounting({ token }: { token: string }) {
   );
 }
 function Reports({ token }: { token: string }) {
+  const { t } = useI18n();
   const [reportRange, setReportRange] = useState(range());
   const [label, setLabel] = useState("Last 30 days");
   const load = useCallback(
@@ -1000,26 +1007,30 @@ function Reports({ token }: { token: string }) {
     <Page>
       <Head
         title="Reports"
-        subtitle={`${label}. Exports contain structured management data.`}
+        subtitle={`${t(label)}. ${t("Exports contain structured management data.")}`}
         action={
           <div className="actions">
             <button onClick={() => exportFile("PDF")}>
               <FileText size={16} aria-hidden="true" />
-              Export PDF
+              {t("Export PDF")}
             </button>
             <button className="primary" onClick={() => exportFile("XLSX")}>
               <FileSpreadsheet size={16} aria-hidden="true" />
-              Export XLSX
+              {t("Export XLSX")}
             </button>
           </div>
         }
       />
       <div className="report-presets">
-        <button onClick={() => preset(1, "Today")}>Today</button>
-        <button onClick={() => preset(1, "Yesterday", 1)}>Yesterday</button>
-        <button onClick={() => preset(7, "Last 7 days")}>7 days</button>
-        <button onClick={() => preset(30, "Last 30 days")}>30 days</button>
-        <button onClick={custom}>Custom</button>
+        <button onClick={() => preset(1, "Today")}>{t("Today")}</button>
+        <button onClick={() => preset(1, "Yesterday", 1)}>
+          {t("Yesterday")}
+        </button>
+        <button onClick={() => preset(7, "Last 7 days")}>{t("7 days")}</button>
+        <button onClick={() => preset(30, "Last 30 days")}>
+          {t("30 days")}
+        </button>
+        <button onClick={custom}>{t("Custom")}</button>
       </div>
       <ErrorBanner message={error} />
       <div className="metric-grid">
@@ -1034,7 +1045,7 @@ function Reports({ token }: { token: string }) {
           value={<Money value={data.summary.averageOrder} />}
         />
       </div>
-      <h2 className="section-title">Product sales</h2>
+      <h2 className="section-title">{t("Product sales")}</h2>
       <DataTable
         heads={["Product", "Quantity", "Sales"]}
         rows={data.products.map((x) => [
@@ -1043,7 +1054,7 @@ function Reports({ token }: { token: string }) {
           <Money value={x.sales} />,
         ])}
       />
-      <h2 className="section-title">Category sales</h2>
+      <h2 className="section-title">{t("Category sales")}</h2>
       <DataTable
         heads={["Category", "Quantity", "Sales"]}
         rows={data.categories.map((x) => [
@@ -1056,6 +1067,7 @@ function Reports({ token }: { token: string }) {
   );
 }
 function Users({ token }: { token: string }) {
+  const { t } = useI18n();
   const load = useCallback(() => window.cashierOS.users(token), [token]);
   const { data, error, refresh } = useData<UserRow[]>(load, []);
   const [editing, setEditing] = useState<UserRow | "new" | null>(null);
@@ -1146,7 +1158,7 @@ function Users({ token }: { token: string }) {
               }}
             >
               <Plus size={17} aria-hidden="true" />
-              User
+              {t("User")}
             </button>
           </div>
         }
@@ -1169,7 +1181,7 @@ function Users({ token }: { token: string }) {
               }}
             >
               <Pencil size={15} aria-hidden="true" />
-              Edit
+              {t("Edit")}
             </button>
             <button
               className="table-action"
@@ -1179,7 +1191,7 @@ function Users({ token }: { token: string }) {
               }}
             >
               <KeyRound size={15} aria-hidden="true" />
-              Permissions
+              {t("Permissions")}
             </button>
           </div>,
         ])}
@@ -1189,24 +1201,26 @@ function Users({ token }: { token: string }) {
           <section className="modal" aria-modal="true" role="dialog">
             <header>
               <div>
-                <h2>{selectedUser ? "Edit user" : "Add user"}</h2>
+                <h2>{t(selectedUser ? "Edit user" : "Add user")}</h2>
                 <small>
-                  {selectedUser
-                    ? "Leave password and PIN blank to keep them unchanged."
-                    : "A password or PIN is required."}
+                  {t(
+                    selectedUser
+                      ? "Leave password and PIN blank to keep them unchanged."
+                      : "A password or PIN is required.",
+                  )}
                 </small>
               </div>
               <button
                 className="icon-button"
                 onClick={closeDialog}
-                aria-label="Close user editor"
+                aria-label={t("Close user editor")}
               >
                 <X size={20} aria-hidden="true" />
               </button>
             </header>
             <form className="form-grid" onSubmit={saveUser}>
               <label>
-                Display name
+                {t("Display name")}
                 <input
                   name="displayName"
                   defaultValue={selectedUser?.displayName ?? ""}
@@ -1215,7 +1229,7 @@ function Users({ token }: { token: string }) {
                 />
               </label>
               <label>
-                Username
+                {t("Username")}
                 <input
                   name="username"
                   defaultValue={selectedUser?.username ?? ""}
@@ -1225,34 +1239,34 @@ function Users({ token }: { token: string }) {
                 />
               </label>
               <label>
-                Role
+                {t("Role")}
                 <select
                   name="role"
                   defaultValue={selectedUser?.role ?? "CASHIER"}
                 >
-                  <option value="CASHIER">Cashier</option>
-                  <option value="ADMIN">Administrator</option>
+                  <option value="CASHIER">{t("Cashier")}</option>
+                  <option value="ADMIN">{t("Administrator")}</option>
                 </select>
               </label>
               <label>
-                {selectedUser ? "New password (optional)" : "Password"}
+                {t(selectedUser ? "New password (optional)" : "Password")}
                 <input
                   name="password"
                   type="password"
                   minLength={8}
                   maxLength={128}
                   autoComplete="new-password"
-                  placeholder="At least 8 characters"
+                  placeholder={t("At least 8 characters")}
                 />
               </label>
               <label>
-                {selectedUser ? "New PIN (optional)" : "PIN (optional)"}
+                {t(selectedUser ? "New PIN (optional)" : "PIN (optional)")}
                 <input
                   name="pin"
                   type="password"
                   inputMode="numeric"
                   pattern="[0-9]{4,8}"
-                  placeholder="4–8 digits"
+                  placeholder={t("4–8 digits")}
                 />
               </label>
               <label className="check-row">
@@ -1261,16 +1275,16 @@ function Users({ token }: { token: string }) {
                   type="checkbox"
                   defaultChecked={selectedUser?.active ?? true}
                 />
-                User can sign in
+                {t("User can sign in")}
               </label>
               {dialogError && <p className="error">{dialogError}</p>}
               <div className="modal-actions">
                 <button type="button" onClick={closeDialog} disabled={saving}>
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button className="primary" disabled={saving}>
                   <Save size={17} aria-hidden="true" />
-                  {saving ? "Saving…" : "Save user"}
+                  {t(saving ? "Saving…" : "Save user")}
                 </button>
               </div>
             </form>
@@ -1282,13 +1296,13 @@ function Users({ token }: { token: string }) {
           <section className="modal" aria-modal="true" role="dialog">
             <header>
               <div>
-                <h2>User permissions</h2>
+                <h2>{t("User permissions")}</h2>
                 <small>{permissionUser.displayName}</small>
               </div>
               <button
                 className="icon-button"
                 onClick={closeDialog}
-                aria-label="Close permissions editor"
+                aria-label={t("Close permissions editor")}
               >
                 <X size={20} aria-hidden="true" />
               </button>
@@ -1311,11 +1325,11 @@ function Users({ token }: { token: string }) {
               {dialogError && <p className="error">{dialogError}</p>}
               <div className="modal-actions">
                 <button type="button" onClick={closeDialog} disabled={saving}>
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button className="primary" disabled={saving}>
                   <Save size={17} aria-hidden="true" />
-                  {saving ? "Saving…" : "Save permissions"}
+                  {t(saving ? "Saving…" : "Save permissions")}
                 </button>
               </div>
             </form>
@@ -1350,6 +1364,7 @@ function permissionLabel(permission: string) {
 }
 
 function Printers({ token }: { token: string }) {
+  const { t } = useI18n();
   const printers = useData<PrinterRow[]>(
     useCallback(() => window.cashierOS.printers(token), [token]),
     [],
@@ -1358,32 +1373,82 @@ function Printers({ token }: { token: string }) {
     useCallback(() => window.cashierOS.printJobs(token), [token]),
     [],
   );
-  async function add() {
-    const printerType = ((await appPrompt(
-      "Destination: CASHIER, KITCHEN, CAFE",
-      "CASHIER",
-    )) || "") as "CASHIER" | "KITCHEN" | "CAFE";
-    const connectionType = ((await appPrompt(
-      "Connection: WINDOWS or TCP",
-      "WINDOWS",
-    )) || "") as "WINDOWS" | "TCP";
+  const [editing, setEditing] = useState<PrinterRow | "new" | null>(null);
+  const [connectionType, setConnectionType] = useState<"WINDOWS" | "TCP">(
+    "WINDOWS",
+  );
+  const [saving, setSaving] = useState(false);
+  const [dialogError, setDialogError] = useState("");
+  const selectedPrinter = editing === "new" ? null : editing;
+  function openEditor(printer: PrinterRow | "new") {
+    setEditing(printer);
+    setConnectionType(
+      printer === "new"
+        ? "WINDOWS"
+        : (printer.connectionType as "WINDOWS" | "TCP"),
+    );
+    setDialogError("");
+  }
+  function closeEditor() {
+    if (saving) return;
+    setEditing(null);
+    setDialogError("");
+  }
+  function printerConfig(printer: PrinterRow | null) {
+    try {
+      return printer
+        ? (JSON.parse(printer.connectionJson) as {
+            host?: string;
+            port?: number;
+            systemName?: string;
+          })
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  async function savePrinter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setSaving(true);
+    setDialogError("");
     try {
       await window.cashierOS.savePrinter(token, {
-        name: (await appPrompt("Printer name", `${printerType} Printer`)) || "",
-        printerType,
+        ...(selectedPrinter ? { id: selectedPrinter.id } : {}),
+        name: String(data.get("name")),
+        printerType: data.get("printerType") as "CASHIER" | "KITCHEN" | "CAFE",
         connectionType,
         connectionJson:
           connectionType === "TCP"
             ? JSON.stringify({
-                host: await appPrompt("IP address"),
-                port: 9100,
+                host: String(data.get("host")),
+                port: Number(data.get("port")),
               })
             : JSON.stringify({
-                systemName: await appPrompt("Windows printer name"),
+                systemName: String(data.get("systemName")),
               }),
-        active: true,
+        active: data.get("active") === "on",
       });
+      setEditing(null);
       await printers.refresh();
+    } catch (e) {
+      setDialogError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function deletePrinter(printer: PrinterRow) {
+    if (
+      !(await appConfirm(
+        t('Delete printer "{name}"? Existing print-job history will be kept.', {
+          name: printer.name,
+        }),
+      ))
+    )
+      return;
+    try {
+      await window.cashierOS.deletePrinter(token, printer.id);
+      await Promise.all([printers.refresh(), jobs.refresh()]);
     } catch (e) {
       await appAlert(errorMessage(e));
     }
@@ -1399,7 +1464,7 @@ function Printers({ token }: { token: string }) {
   async function testPrinter(id: string) {
     try {
       await window.cashierOS.testPrinter(token, id);
-      await appAlert("Test print sent successfully.");
+      await appAlert(t("Test print sent successfully."));
     } catch (e) {
       await appAlert(errorMessage(e));
     }
@@ -1411,9 +1476,9 @@ function Printers({ token }: { token: string }) {
         subtitle="Customer, kitchen, and café jobs remain durable through failures."
         action={
           <div className="actions">
-            <button className="primary" onClick={add}>
+            <button className="primary" onClick={() => openEditor("new")}>
               <Plus size={17} aria-hidden="true" />
-              Printer
+              {t("Add printer")}
             </button>
           </div>
         }
@@ -1422,28 +1487,42 @@ function Printers({ token }: { token: string }) {
       <div className="printer-grid">
         {printers.data.map((x) => (
           <article className="metric" key={x.id}>
-            <small>{x.printerType}</small>
+            <small>{t(x.printerType)}</small>
             <strong>{x.name}</strong>
             <span>
-              {x.connectionType} · {x.pending} queued · {x.failed} failed
+              {t(x.connectionType)} · {x.pending} {t("queued")} · {x.failed}{" "}
+              {t("failed")}
             </span>
             <span>
-              Last success:{" "}
+              {t("Last success")}:{" "}
               {x.lastSuccessfulPrintAt
                 ? new Date(x.lastSuccessfulPrintAt).toLocaleString()
-                : "Never"}
+                : t("Never")}
             </span>
-            <button
-              className="table-action"
-              onClick={() => void testPrinter(x.id)}
-            >
-              <Printer size={15} aria-hidden="true" />
-              Test print
-            </button>
+            <div className="row-actions">
+              <button
+                className="table-action"
+                onClick={() => void testPrinter(x.id)}
+              >
+                <Printer size={15} aria-hidden="true" />
+                {t("Test print")}
+              </button>
+              <button className="table-action" onClick={() => openEditor(x)}>
+                <Pencil size={15} aria-hidden="true" />
+                {t("Edit")}
+              </button>
+              <button
+                className="table-action danger"
+                onClick={() => void deletePrinter(x)}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                {t("Delete")}
+              </button>
+            </div>
           </article>
         ))}
       </div>
-      <h2 className="section-title">Print queue</h2>
+      <h2 className="section-title">{t("Print queue")}</h2>
       <DataTable
         heads={[
           "Order",
@@ -1464,17 +1543,126 @@ function Printers({ token }: { token: string }) {
           x.status === "FAILED" ? (
             <button className="table-action" onClick={() => retry(x.id)}>
               <RefreshCw size={15} aria-hidden="true" />
-              Retry
+              {t("Retry")}
             </button>
           ) : (
             "—"
           ),
         ])}
       />
+      {editing && (
+        <div className="modal-backdrop">
+          <section className="modal" aria-modal="true" role="dialog">
+            <header>
+              <div>
+                <h2>{t(selectedPrinter ? "Edit printer" : "Add printer")}</h2>
+                <small>
+                  {t("Configure the destination and printer connection.")}
+                </small>
+              </div>
+              <button
+                className="icon-button"
+                onClick={closeEditor}
+                aria-label={t("Close printer form")}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            <form className="form-grid" onSubmit={savePrinter}>
+              <label>
+                {t("Printer name")}
+                <input
+                  name="name"
+                  defaultValue={selectedPrinter?.name ?? ""}
+                  maxLength={100}
+                  required
+                  autoFocus
+                />
+              </label>
+              <label>
+                {t("Destination")}
+                <select
+                  name="printerType"
+                  defaultValue={selectedPrinter?.printerType ?? "CASHIER"}
+                >
+                  <option value="CASHIER">{t("Cashier")}</option>
+                  <option value="KITCHEN">{t("Kitchen")}</option>
+                  <option value="CAFE">{t("Cafe")}</option>
+                </select>
+              </label>
+              <label>
+                {t("Connection type")}
+                <select
+                  value={connectionType}
+                  onChange={(event) =>
+                    setConnectionType(event.target.value as "WINDOWS" | "TCP")
+                  }
+                >
+                  <option value="WINDOWS">{t("Windows printer")}</option>
+                  <option value="TCP">{t("Network printer (TCP)")}</option>
+                </select>
+              </label>
+              {connectionType === "TCP" ? (
+                <>
+                  <label>
+                    {t("IP address")}
+                    <input
+                      name="host"
+                      defaultValue={printerConfig(selectedPrinter).host ?? ""}
+                      required
+                    />
+                  </label>
+                  <label>
+                    {t("Port")}
+                    <input
+                      name="port"
+                      type="number"
+                      min="1"
+                      max="65535"
+                      defaultValue={printerConfig(selectedPrinter).port ?? 9100}
+                      required
+                    />
+                  </label>
+                </>
+              ) : (
+                <label>
+                  {t("Windows printer name")}
+                  <input
+                    name="systemName"
+                    defaultValue={
+                      printerConfig(selectedPrinter).systemName ?? ""
+                    }
+                    required
+                  />
+                </label>
+              )}
+              <label className="check-row">
+                <input
+                  name="active"
+                  type="checkbox"
+                  defaultChecked={selectedPrinter?.active ?? true}
+                />
+                {t("Printer is active")}
+              </label>
+              {dialogError && <p className="error">{dialogError}</p>}
+              <div className="modal-actions">
+                <button type="button" onClick={closeEditor} disabled={saving}>
+                  {t("Cancel")}
+                </button>
+                <button className="primary" disabled={saving}>
+                  <Save size={17} aria-hidden="true" />
+                  {t(saving ? "Saving…" : "Save printer")}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </Page>
   );
 }
 function Logs({ token, type }: { token: string; type: "audit" | "system" }) {
+  const { t } = useI18n();
   const load = useCallback(
     () => window.cashierOS.logs(token, type),
     [token, type],
@@ -1498,11 +1686,11 @@ function Logs({ token, type }: { token: string; type: "audit" | "system" }) {
       />
       <ErrorBanner message={error} />
       <label className="log-search">
-        Filter by user, date, module, action, event, order or entity
+        {t("Filter by user, date, module, action, event, order or entity")}
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Type to filter logs…"
+          placeholder={t("Type to filter logs…")}
         />
       </label>
       <DataTable
@@ -1516,7 +1704,7 @@ function Logs({ token, type }: { token: string; type: "audit" | "system" }) {
         ]}
         rows={visible.map((x) => [
           new Date(x.timestamp).toLocaleString(),
-          x.user || "System",
+          x.user || t("System"),
           x.event,
           x.module || x.entityType || "—",
           x.entityId || "—",
@@ -1526,10 +1714,12 @@ function Logs({ token, type }: { token: string; type: "audit" | "system" }) {
     </Page>
   );
 }
-function Backups({ token }: { token: string }) {
+function Backups({ token, isAdmin }: { token: string; isAdmin: boolean }) {
+  const { t } = useI18n();
   const load = useCallback(() => window.cashierOS.backups(token), [token]);
   const { data, error, refresh } = useData<BackupRow[]>(load, []);
   const [busy, setBusy] = useState(false);
+  const [showResetOptions, setShowResetOptions] = useState(false);
   async function create() {
     setBusy(true);
     try {
@@ -1571,6 +1761,37 @@ function Backups({ token }: { token: string }) {
       setBusy(false);
     }
   }
+  async function resetData() {
+    const phrase = await appPrompt(
+      "This permanently clears orders, shifts, accounting, purchases, print jobs, logs, and stock quantities. A verified emergency backup will be created first. Type RESET to continue.",
+    );
+    if (phrase !== "RESET") {
+      if (phrase !== null)
+        await appAlert("Reset cancelled. Type RESET exactly.");
+      return;
+    }
+    const adminSecret = await appPrompt(
+      "Enter your Admin password or PIN to authorize the clean slate",
+    );
+    if (!adminSecret) return;
+    setBusy(true);
+    try {
+      const backup = await window.cashierOS.resetTransactionalData(
+        token,
+        adminSecret,
+      );
+      await refresh();
+      await appAlert(
+        t("Test data was cleared. Emergency backup saved at: {path}", {
+          path: backup.path,
+        }),
+      );
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <Page>
       <Head
@@ -1580,20 +1801,57 @@ function Backups({ token }: { token: string }) {
           <div className="actions">
             <button onClick={restore} disabled={busy}>
               <RotateCcw size={16} aria-hidden="true" />
-              Restore backup
+              {t("Restore backup")}
             </button>
             <button onClick={usb} disabled={busy}>
               <Usb size={16} aria-hidden="true" />
-              Backup to USB
+              {t("Backup to USB")}
             </button>
             <button className="primary" onClick={create} disabled={busy}>
               <DatabaseBackup size={16} aria-hidden="true" />
-              {busy ? "Verifying…" : "Create backup"}
+              {t(busy ? "Verifying…" : "Create backup")}
             </button>
           </div>
         }
       />
       <ErrorBanner message={error} />
+      {isAdmin && (
+        <section className="reset-options">
+          <button
+            className="reset-options-toggle"
+            onClick={() => setShowResetOptions((visible) => !visible)}
+            aria-expanded={showResetOptions}
+          >
+            <Trash2 size={15} aria-hidden="true" />
+            {t(
+              showResetOptions
+                ? "Hide data reset options"
+                : "Show data reset options",
+            )}
+          </button>
+          {showResetOptions && (
+            <div className="danger-zone">
+              <div>
+                <p className="eyebrow">{t("DANGER ZONE")}</p>
+                <h2>{t("Start with a clean slate")}</h2>
+                <p>
+                  {t(
+                    "Clear test-period orders and transactional data while keeping users, menu, printers, settings, and backup files.",
+                  )}
+                </p>
+              </div>
+              <button
+                className="danger-button"
+                onClick={() => void resetData()}
+                disabled={busy}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                {t("Clear test data")}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
       <DataTable
         heads={["Created", "Type", "Status", "Size", "Verified", "Path"]}
         rows={data.map((x) => [
@@ -1666,6 +1924,7 @@ function Settings({ token }: { token: string }) {
   );
 }
 function Shifts({ token }: { token: string }) {
+  const { t } = useI18n();
   const load = useCallback(() => window.cashierOS.shifts(token), [token]);
   const { data, error, refresh } = useData<ShiftRow[]>(load, []);
   async function close(x: ShiftRow) {
@@ -1708,7 +1967,7 @@ function Shifts({ token }: { token: string }) {
           x.status === "OPEN" ? (
             <button className="table-action" onClick={() => close(x)}>
               <LockKeyhole size={15} aria-hidden="true" />
-              Close shift
+              {t("Close shift")}
             </button>
           ) : (
             "—"

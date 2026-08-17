@@ -725,6 +725,74 @@ export class AdminService {
       .immediate();
     return id;
   }
+  deletePrinter(id: string, user: SessionUser): void {
+    const stamp = now();
+    this.db
+      .transaction(() => {
+        const printer = this.db
+          .prepare(
+            "SELECT name,printer_type printerType FROM printers WHERE id=?",
+          )
+          .get(id) as { name: string; printerType: string } | undefined;
+        if (!printer) throw new Error("Printer not found");
+        this.db
+          .prepare("UPDATE print_jobs SET printer_id=NULL WHERE printer_id=?")
+          .run(id);
+        this.db.prepare("DELETE FROM printers WHERE id=?").run(id);
+        this.audit(user, "PRINTER_DELETED", "printer", id, printer, stamp);
+      })
+      .immediate();
+  }
+  resetTransactionalData(user: SessionUser): void {
+    const stamp = now();
+    this.db
+      .transaction(() => {
+        const counts = {
+          orders: (
+            this.db.prepare("SELECT count(*) value FROM orders").get() as {
+              value: number;
+            }
+          ).value,
+          shifts: (
+            this.db
+              .prepare("SELECT count(*) value FROM cashier_shifts")
+              .get() as { value: number }
+          ).value,
+          purchases: (
+            this.db.prepare("SELECT count(*) value FROM purchases").get() as {
+              value: number;
+            }
+          ).value,
+        };
+        this.db.prepare("DELETE FROM system_logs").run();
+        this.db.prepare("DELETE FROM audit_logs").run();
+        this.db.prepare("DELETE FROM print_jobs").run();
+        this.db.prepare("DELETE FROM order_inventory_usage").run();
+        this.db.prepare("DELETE FROM inventory_movements").run();
+        this.db.prepare("DELETE FROM purchase_items").run();
+        this.db.prepare("DELETE FROM purchases").run();
+        this.db.prepare("DELETE FROM expenses").run();
+        this.db.prepare("DELETE FROM financial_transactions").run();
+        this.db.prepare("DELETE FROM cash_transactions").run();
+        this.db.prepare("DELETE FROM order_items").run();
+        this.db.prepare("DELETE FROM orders").run();
+        this.db.prepare("DELETE FROM cashier_shifts").run();
+        this.db
+          .prepare(
+            "UPDATE inventory_items SET current_quantity_base=0,updated_at=?,updated_by=?,version=version+1",
+          )
+          .run(stamp, user.id);
+        this.audit(
+          user,
+          "TRANSACTIONAL_DATA_RESET",
+          "system",
+          this.identity.branchId,
+          counts,
+          stamp,
+        );
+      })
+      .immediate();
+  }
   printJobs(): PrintJobRow[] {
     return this.db
       .prepare(

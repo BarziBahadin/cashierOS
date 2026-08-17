@@ -1147,13 +1147,13 @@ button svg,
 }
 @media print {
   @page {
-    size: 80mm auto;
+    size: 72.1mm 297mm;
     margin: 4mm;
   }
   html,
   body {
     min-width: 0;
-    width: 72mm;
+    width: 64.1mm;
     min-height: 0;
     background: white;
   }
@@ -1167,7 +1167,7 @@ button svg,
   .receipt-sheet {
     position: absolute;
     inset: 0 auto auto 0;
-    width: 72mm;
+    width: 64.1mm;
     margin: 0;
     padding: 0;
     overflow: visible;
@@ -1461,6 +1461,49 @@ html[dir="rtl"] .data-table th {
   max-width: 720px;
   gap: 14px;
   margin-top: 30px;
+}
+.reset-options {
+  margin: 28px 0;
+}
+.reset-options-toggle {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.danger-zone {
+  margin-top: 12px;
+  padding: 20px 22px;
+  border: 1px solid #e4b2aa;
+  border-radius: 12px;
+  background: #fff5f3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.danger-zone h2,
+.danger-zone p {
+  margin: 4px 0;
+}
+.danger-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--red);
+  border-radius: 8px;
+  background: white;
+  color: var(--red);
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
 .setting {
   display: grid;

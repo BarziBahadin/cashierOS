@@ -16,7 +16,7 @@
     "lint": "eslint . --max-warnings=0",
     "rebuild:host": "npm rebuild better-sqlite3",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
-    "package:win": "npm run build && electron-builder --win nsis"
+    "package:win": "npm run build && electron-builder --win nsis --x64"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.0.2",
@@ -41,7 +41,7 @@
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^4.7.0",
-    "electron": "^43.3.0",
+    "electron": "^42.9.1",
     "electron-builder": "^26.0.12",
     "electron-vite": "^4.0.0",
     "eslint": "^9.33.0",
@@ -58,6 +58,7 @@
     "icon": "image-round.png",
     "asar": true,
     "asarUnpack": [
+      "node_modules/@node-rs/argon2*/**",
       "node_modules/better-sqlite3/**",
       "node_modules/sharp/**"
     ],
@@ -82,7 +83,7 @@
     }
   },
   "allowScripts": {
-    "electron@43.3.0": true,
+    "electron@42.9.1": true,
     "better-sqlite3@12.11.1": true,
     "esbuild@0.25.12": true,
     "esbuild@0.28.2": true

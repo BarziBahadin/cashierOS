@@ -370,6 +370,12 @@ export function registerIpc(deps: {
       requireUser(token, "printers.manage"),
     );
   });
+  handle("deletePrinter", (token, id) =>
+    deps.admin.deletePrinter(
+      uuid.parse(id),
+      requireUser(token, "printers.manage"),
+    ),
+  );
   handle("printJobs", (token) => {
     requireUser(token, "printers.manage");
     return deps.admin.printJobs();
@@ -520,4 +526,14 @@ export function registerIpc(deps: {
       ),
     ),
   );
+  handle("resetTransactionalData", async (token, secret) => {
+    const actor = await deps.auth.reauthorize(
+      z.string().parse(token),
+      z.string().min(4).max(128).parse(secret),
+      "backup.manage",
+    );
+    const backup = await deps.backups.create(actor, "EMERGENCY");
+    deps.admin.resetTransactionalData(actor);
+    return backup;
+  });
 }

@@ -223,6 +223,7 @@ export interface CashierApi {
       active: boolean;
     },
   ): Promise<UUID>;
+  deletePrinter(token: string, id: UUID): Promise<void>;
   printJobs(token: string): Promise<PrintJobRow[]>;
   retryPrintJob(token: string, id: UUID): Promise<void>;
   testPrinter(token: string, id: UUID): Promise<void>;
@@ -267,6 +268,10 @@ export interface CashierApi {
     adminSecret: string,
   ): Promise<void>;
   restoreBackup(token: string, adminSecret: string): Promise<void>;
+  resetTransactionalData(
+    token: string,
+    adminSecret: string,
+  ): Promise<BackupRow>;
 }
 
 export type {

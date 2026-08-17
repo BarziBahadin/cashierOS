@@ -226,7 +226,11 @@ export function App() {
             onChanged={() => setMenuVersion((x) => x + 1)}
           />
         ) : (
-          <AdminScreens screen={screen} token={session.token} />
+          <AdminScreens
+            screen={screen}
+            token={session.token}
+            isAdmin={session.user.role === "ADMIN"}
+          />
         )}
       </main>
     </div>

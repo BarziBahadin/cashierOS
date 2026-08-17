@@ -238,4 +238,71 @@ describe("administration transactions", () => {
       entityId: itemId,
     });
   });
+  it("deletes a printer without losing its historical print-job linkability", () => {
+    const printerId = admin.savePrinter(
+      {
+        name: "Receipt printer",
+        printerType: "CASHIER",
+        connectionType: "WINDOWS",
+        connectionJson: JSON.stringify({ systemName: "Receipt" }),
+        active: true,
+      },
+      user,
+    );
+
+    admin.deletePrinter(printerId, user);
+
+    expect(admin.printers()).toHaveLength(0);
+    expect(admin.logs("audit")[0]).toMatchObject({
+      event: "PRINTER_DELETED",
+      entityId: printerId,
+    });
+  });
+  it("clears test transactions while preserving setup data", () => {
+    const itemId = admin.saveInventory(
+      {
+        name: "Test stock",
+        unit: "piece",
+        baseUnit: "piece",
+        minimumQuantityBase: 0,
+        purchaseCost: 100,
+        active: true,
+      },
+      user,
+    );
+    admin.createPurchase(
+      {
+        purchasedAt: new Date().toISOString(),
+        items: [{ inventoryItemId: itemId, quantityBase: 5, lineTotal: 500 }],
+      },
+      user,
+    );
+    const shiftId = randomUUID();
+    const identity = appDb.identity();
+    appDb.connection
+      .prepare(
+        "INSERT INTO cashier_shifts(id,cashier_id,status,opened_at,opening_cash,device_id,branch_id) VALUES(?,?,'OPEN',?,0,?,?)",
+      )
+      .run(
+        shiftId,
+        user.id,
+        new Date().toISOString(),
+        identity.deviceId,
+        identity.branchId,
+      );
+
+    admin.resetTransactionalData(user);
+
+    expect(admin.purchases()).toHaveLength(0);
+    expect(admin.shifts()).toHaveLength(0);
+    expect(admin.inventory()).toMatchObject([
+      { id: itemId, currentQuantityBase: 0 },
+    ]);
+    expect(
+      appDb.connection.prepare("SELECT count(*) count FROM users").get(),
+    ).toMatchObject({ count: 1 });
+    expect(admin.logs("audit")).toMatchObject([
+      { event: "TRANSACTIONAL_DATA_RESET" },
+    ]);
+  });
 });

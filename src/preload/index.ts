@@ -45,6 +45,7 @@ const api: CashierApi = {
   printers: (token) => ipcRenderer.invoke("printers", token),
   savePrinter: (token, input) =>
     ipcRenderer.invoke("savePrinter", token, input),
+  deletePrinter: (token, id) => ipcRenderer.invoke("deletePrinter", token, id),
   printJobs: (token) => ipcRenderer.invoke("printJobs", token),
   retryPrintJob: (token, id) => ipcRenderer.invoke("retryPrintJob", token, id),
   testPrinter: (token, id) => ipcRenderer.invoke("testPrinter", token, id),
@@ -71,5 +72,7 @@ const api: CashierApi = {
     ipcRenderer.invoke("voidOrder", token, orderId, reason, adminSecret),
   restoreBackup: (token, adminSecret) =>
     ipcRenderer.invoke("restoreBackup", token, adminSecret),
+  resetTransactionalData: (token, adminSecret) =>
+    ipcRenderer.invoke("resetTransactionalData", token, adminSecret),
 };
 contextBridge.exposeInMainWorld("cashierOS", Object.freeze(api));
