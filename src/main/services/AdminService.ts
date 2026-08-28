@@ -17,7 +17,7 @@ import type {
   ShiftRow,
   UserRow,
 } from "../../shared/admin";
-import type { SessionUser } from "../../shared/domain";
+import type { ReceiptPrintData, SessionUser } from "../../shared/domain";
 
 type Identity = { deviceId: string; branchId: string };
 const now = () => new Date().toISOString();
@@ -1030,52 +1030,28 @@ export class AdminService {
       })
       .immediate();
   }
-  reprintOrder(orderId: string, user: SessionUser): string {
+  reprintOrder(orderId: string, user: SessionUser): ReceiptPrintData {
     const source = this.db
       .prepare(
-        "SELECT j.id,j.payload_json payload,j.printer_type printerType,j.printer_id printerId FROM print_jobs j WHERE j.order_id=? AND j.job_type='CUSTOMER_RECEIPT' ORDER BY j.created_at LIMIT 1",
+        "SELECT j.id,j.payload_json payload FROM print_jobs j WHERE j.order_id=? AND j.job_type='CUSTOMER_RECEIPT' ORDER BY j.created_at LIMIT 1",
       )
       .get(orderId) as
       | {
           id: string;
           payload: string;
-          printerType: string;
-          printerId: string | null;
         }
       | undefined;
     if (!source) throw new Error("Original receipt job not found");
-    const id = randomUUID(),
-      stamp = now();
-    this.db
-      .transaction(() => {
-        this.db
-          .prepare(
-            "INSERT INTO print_jobs(id,order_id,printer_id,printer_type,job_type,payload_json,status,next_attempt_at,source_job_id,created_at,created_by,device_id,branch_id) VALUES(?,?,?,?, 'REPRINT',?,'PENDING',?,?,?,?,?,?)",
-          )
-          .run(
-            id,
-            orderId,
-            source.printerId,
-            source.printerType,
-            source.payload,
-            stamp,
-            source.id,
-            stamp,
-            user.id,
-            this.identity.deviceId,
-            this.identity.branchId,
-          );
-        this.audit(
-          user,
-          "ORDER_REPRINT_REQUESTED",
-          "order",
-          orderId,
-          { printJobId: id },
-          stamp,
-        );
-      })
-      .immediate();
-    return id;
+    const receipt = JSON.parse(source.payload) as ReceiptPrintData;
+    this.audit(
+      user,
+      "ORDER_REPRINT_PREVIEW_OPENED",
+      "order",
+      orderId,
+      { sourcePrintJobId: source.id },
+      now(),
+    );
+    return receipt;
   }
   voidOrder(orderId: string, reason: string, user: SessionUser): void {
     const stamp = now();
@@ -1152,7 +1128,13 @@ export class AdminService {
           "ORDER_VOIDED",
           "order",
           orderId,
-          { reason, refund: order.total, stockReturns: usage.length },
+          {
+            reason,
+            refund: order.total,
+            stockReturns: usage.length,
+            voidedByUserId: user.id,
+            voidedByUsername: user.username,
+          },
           stamp,
         );
       })

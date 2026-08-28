@@ -63,6 +63,19 @@ export interface CompletedSale extends SaleQuote {
   createdAt: string;
 }
 
+export interface ReceiptPrintData extends SaleQuote {
+  orderNumber: number;
+  createdAt: string;
+  cash: number;
+  change: number;
+  items: Array<{
+    name: string;
+    nameKu: string | null;
+    quantity: number;
+    unitPrice: number;
+  }>;
+}
+
 export interface BootstrapState {
   setupRequired: boolean;
   restaurantName: string;
@@ -260,12 +273,12 @@ export interface CashierApi {
     data: ArrayBuffer,
   ): Promise<string>;
   removeProductImage(token: string, productId: UUID): Promise<void>;
-  reprintOrder(token: string, orderId: UUID): Promise<UUID>;
+  reprintOrder(token: string, orderId: UUID): Promise<ReceiptPrintData>;
   voidOrder(
     token: string,
     orderId: UUID,
     reason: string,
-    adminSecret: string,
+    secret: string,
   ): Promise<void>;
   restoreBackup(token: string, adminSecret: string): Promise<void>;
   resetTransactionalData(

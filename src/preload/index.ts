@@ -68,8 +68,8 @@ const api: CashierApi = {
     ipcRenderer.invoke("removeProductImage", token, productId),
   reprintOrder: (token, orderId) =>
     ipcRenderer.invoke("reprintOrder", token, orderId),
-  voidOrder: (token, orderId, reason, adminSecret) =>
-    ipcRenderer.invoke("voidOrder", token, orderId, reason, adminSecret),
+  voidOrder: (token, orderId, reason, secret) =>
+    ipcRenderer.invoke("voidOrder", token, orderId, reason, secret),
   restoreBackup: (token, adminSecret) =>
     ipcRenderer.invoke("restoreBackup", token, adminSecret),
   resetTransactionalData: (token, adminSecret) =>

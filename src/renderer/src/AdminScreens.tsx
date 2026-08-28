@@ -32,10 +32,12 @@ import type {
   PrinterRow,
   PrintJobRow,
   PurchaseRow,
+  ReceiptPrintData,
   ReportData,
   ShiftRow,
   UserRow,
 } from "../../shared/domain";
+import { formatReceiptDate } from "../../shared/format";
 import { appAlert, appConfirm, appPrompt } from "./dialogs";
 import { errorMessage, formatIQD } from "./lib";
 import { useI18n } from "./i18n";
@@ -112,16 +114,18 @@ export function AdminScreens({
   screen,
   token,
   isAdmin,
+  restaurant,
 }: {
   screen: AdminScreen;
   token: string;
   isAdmin: boolean;
+  restaurant: string;
 }) {
   switch (screen) {
     case "dashboard":
       return <Dashboard token={token} />;
     case "orders":
-      return <Orders token={token} />;
+      return <Orders token={token} restaurant={restaurant} />;
     case "inventory":
       return <Inventory token={token} />;
     case "purchases":
@@ -234,14 +238,14 @@ function Dashboard({ token }: { token: string }) {
     </Page>
   );
 }
-function Orders({ token }: { token: string }) {
-  const { t } = useI18n();
+function Orders({ token, restaurant }: { token: string; restaurant: string }) {
+  const { t, name, language } = useI18n();
   const load = useCallback(() => window.cashierOS.orders(token), [token]);
   const { data, error } = useData<OrderRow[]>(load, []);
+  const [receipt, setReceipt] = useState<ReceiptPrintData | null>(null);
   async function reprint(id: string) {
     try {
-      await window.cashierOS.reprintOrder(token, id);
-      await appAlert("Receipt added to the print queue.");
+      setReceipt(await window.cashierOS.reprintOrder(token, id));
     } catch (e) {
       await appAlert(errorMessage(e));
     }
@@ -255,12 +259,10 @@ function Orders({ token }: { token: string }) {
       ))
     )
       return;
-    const adminSecret = await appPrompt(
-      "Enter your Admin password or PIN to authorize this void",
-    );
-    if (!adminSecret) return;
+    const secret = await appPrompt("Enter your password or PIN");
+    if (!secret) return;
     try {
-      await window.cashierOS.voidOrder(token, id, reason, adminSecret);
+      await window.cashierOS.voidOrder(token, id, reason, secret);
       await load();
     } catch (e) {
       await appAlert(errorMessage(e));
@@ -308,6 +310,68 @@ function Orders({ token }: { token: string }) {
           </div>,
         ])}
       />
+      {receipt && (
+        <div className="modal-backdrop receipt-backdrop">
+          <section className="receipt-dialog" aria-modal="true" role="dialog">
+            <div className="receipt-sheet">
+              <header className="receipt-heading">
+                <div className="receipt-topline">
+                  <b className="receipt-order-number">
+                    <small>{t("Order")}</small> #{receipt.orderNumber}
+                  </b>
+                  <h2>{restaurant}</h2>
+                </div>
+                <p>{t("Cash receipt")}</p>
+              </header>
+              <div className="receipt-meta">
+                <span>{t("Date")}</span>
+                <b>{formatReceiptDate(receipt.createdAt)}</b>
+              </div>
+              <div className="receipt-lines">
+                {receipt.items.map((line, index) => (
+                  <div key={`${line.name}-${index}`}>
+                    <span className="receipt-item-name">
+                      <span>
+                        {line.quantity} × {name(line)}
+                      </span>
+                      {line.nameKu && language === "en" && (
+                        <small lang="ckb" dir="rtl">
+                          {line.nameKu}
+                        </small>
+                      )}
+                    </span>
+                    <b>{formatIQD(line.quantity * line.unitPrice)}</b>
+                  </div>
+                ))}
+              </div>
+              <div className="receipt-totals">
+                <span>
+                  {t("Subtotal")} <b>{formatIQD(receipt.subtotal)}</b>
+                </span>
+                {receipt.serviceAmount > 0 && (
+                  <span>
+                    {t("Service")} <b>{formatIQD(receipt.serviceAmount)}</b>
+                  </span>
+                )}
+                <span className="grand-total">
+                  {t("Total")} <b>{formatIQD(receipt.total)}</b>
+                </span>
+              </div>
+              <p className="receipt-thanks">{t("Thank you")}</p>
+            </div>
+            <div className="receipt-actions">
+              <button onClick={() => setReceipt(null)}>
+                <X size={17} aria-hidden="true" />
+                {t("Close")}
+              </button>
+              <button className="primary" onClick={() => window.print()}>
+                <Printer size={17} aria-hidden="true" />
+                {t("Print")}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </Page>
   );
 }

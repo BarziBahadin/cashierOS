@@ -230,6 +230,7 @@ export function App() {
             screen={screen}
             token={session.token}
             isAdmin={session.user.role === "ADMIN"}
+            restaurant={bootstrap.restaurantName}
           />
         )}
       </main>

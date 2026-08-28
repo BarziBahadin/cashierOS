@@ -26,7 +26,8 @@ sequenceDiagram
 
 Workers claim jobs using a lease and recover stale `PRINTING` jobs after a crash.
 Retries use capped exponential backoff. Automatic dispatch never recreates a printed
-job. A manual reprint is a new `REPRINT` job, preserves the original, and is audited.
+job. A manual reprint opens the immutable original receipt in the on-screen preview,
+where the operator can use the system print dialog; opening the preview is audited.
 After the configured attempt ceiling a job remains `FAILED` and visible until an
 authorized retry or cancellation. Sale validity never depends on printer availability.
 
@@ -35,5 +36,5 @@ receipts include the full monetary snapshot; station tickets contain only routed
 
 The V1 worker supports Windows spooler device names and raw TCP ESC/POS printers
 (default port 9100). Test print bypasses the sale flow but still requires printer-admin
-permission. Customer reprints create a new audited durable job; they never mutate the
-original printed job.
+permission. Customer reprints use the original stored payload and never mutate the
+original print job.

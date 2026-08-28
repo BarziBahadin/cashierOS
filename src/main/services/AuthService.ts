@@ -170,6 +170,44 @@ export class AuthService {
     });
     return user;
   }
+  async authorizeAction(
+    token: string,
+    secret: string,
+    permission: string,
+  ): Promise<SessionUser> {
+    const user = this.require(token, permission);
+    const record = this.users.findForLogin(user.username);
+    const now = Date.now();
+    const eligible =
+      record?.active === true &&
+      (!record.lockedUntil || Date.parse(record.lockedUntil) <= now);
+    const valid =
+      eligible &&
+      ((record.passwordHash
+        ? await verify(record.passwordHash, secret)
+        : false) ||
+        (record.pinHash ? await verify(record.pinHash, secret) : false));
+    if (!record || !valid) {
+      this.system(
+        token,
+        user.id,
+        "FAILED_ACTION_AUTHORIZATION",
+        "AUTH",
+        "authorizeAction",
+        { permission },
+      );
+      throw new Error("Authorization failed");
+    }
+    this.system(
+      token,
+      user.id,
+      "ACTION_AUTHORIZED",
+      "AUTH",
+      "authorizeAction",
+      { permission },
+    );
+    return user;
+  }
   logout(token: string): void {
     const session = this.sessions.get(token);
     if (session)

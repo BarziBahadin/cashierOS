@@ -190,11 +190,33 @@ describe("atomic paid sale", () => {
       )
       .get() as { price: number; service: number };
     expect(history).toEqual({ price: 8_000, service: 1_000 });
-    new AdminService(db, identity).voidOrder(
-      sale.id,
-      "Cashier correction",
-      user,
-    );
+    const admin = new AdminService(db, identity);
+    const reprint = admin.reprintOrder(sale.id, user);
+    expect(reprint).toMatchObject({
+      orderNumber: sale.orderNumber,
+      createdAt: sale.createdAt,
+      subtotal: 24_000,
+      serviceAmount: 2_400,
+      total: 26_400,
+    });
+    expect(reprint.items[0]).toMatchObject({
+      name: "Chicken Burger",
+      nameKu: "برگری مریشک",
+      quantity: 3,
+      unitPrice: 8_000,
+    });
+    expect(
+      (
+        db.prepare("SELECT count(*) count FROM print_jobs").get() as {
+          count: number;
+        }
+      ).count,
+    ).toBe(2);
+    expect(admin.logs("audit")[0]).toMatchObject({
+      event: "ORDER_REPRINT_PREVIEW_OPENED",
+      entityId: sale.id,
+    });
+    admin.voidOrder(sale.id, "Cashier correction", user);
     expect(
       (
         db.prepare("SELECT status FROM orders WHERE id=?").get(sale.id) as {

@@ -506,17 +506,18 @@ export function registerIpc(deps: {
       requireUser(token, "orders.reprint"),
     ),
   );
-  handle("voidOrder", async (token, orderId, reason, secret) =>
-    deps.admin.voidOrder(
+  handle("voidOrder", async (token, orderId, reason, secret) => {
+    const user = await deps.auth.authorizeAction(
+      z.string().parse(token),
+      z.string().min(4).max(128).parse(secret),
+      "orders.void",
+    );
+    return deps.admin.voidOrder(
       uuid.parse(orderId),
       z.string().trim().min(3).max(300).parse(reason),
-      await deps.auth.reauthorize(
-        z.string().parse(token),
-        z.string().min(4).max(128).parse(secret),
-        "orders.void",
-      ),
-    ),
-  );
+      user,
+    );
+  });
   handle("restoreBackup", async (token, secret) =>
     deps.backups.restore(
       await deps.auth.reauthorize(
