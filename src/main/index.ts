@@ -33,6 +33,8 @@ function createWindow(): void {
   const logoPath = app.isPackaged
     ? join(process.resourcesPath, "logo.png")
     : join(process.cwd(), "image-round.png");
+  const preloadPath = join(__dirname, "../preload/index.js");
+  console.log(`[cashierOS] Loading preload: ${preloadPath}`);
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -42,11 +44,26 @@ function createWindow(): void {
     backgroundColor: "#f3f0e8",
     icon: logoPath,
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
+      preload: preloadPath,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+  window.webContents.on("preload-error", (_event, path, error) => {
+    console.error(`[cashierOS] PRELOAD ERROR at ${path}`);
+    console.error(error.stack ?? error.message);
+  });
+  window.webContents.on(
+    "did-fail-load",
+    (_event, code, description, url) => {
+      console.error(
+        `[cashierOS] RENDERER LOAD ERROR ${code}: ${description} (${url})`,
+      );
+    },
+  );
+  window.webContents.on("render-process-gone", (_event, details) => {
+    console.error("[cashierOS] RENDERER PROCESS EXITED", details);
   });
   window.once("ready-to-show", () => window.show());
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -54,12 +71,18 @@ function createWindow(): void {
     event.preventDefault(),
   );
   window.webContents.on("will-navigate", (event) => event.preventDefault());
-  if (process.env.ELECTRON_RENDERER_URL)
-    void window.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else void window.loadFile(join(__dirname, "../renderer/index.html"));
+  const rendererLoad = process.env.ELECTRON_RENDERER_URL
+    ? window.loadURL(process.env.ELECTRON_RENDERER_URL)
+    : window.loadFile(join(__dirname, "../renderer/index.html"));
+  void rendererLoad.catch((error) => {
+    console.error("[cashierOS] Could not load renderer", error);
+  });
 }
 
 void app.whenReady().then(() => {
+  console.log(
+    `[cashierOS] Electron ${process.versions.electron} ready; userData=${app.getPath("userData")}`,
+  );
   const logoPath = app.isPackaged
     ? join(process.resourcesPath, "logo.png")
     : join(process.cwd(), "image-round.png");
@@ -196,6 +219,10 @@ void app.whenReady().then(() => {
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+}).catch((error) => {
+  console.error("[cashierOS] FATAL STARTUP ERROR");
+  console.error(error instanceof Error ? error.stack : error);
+  app.exit(1);
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

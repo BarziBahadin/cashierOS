@@ -14,6 +14,10 @@ export default defineConfig({
   },
   renderer: {
     resolve: { alias: { '@renderer': resolve('src/renderer'), '@shared': resolve('src/shared') } },
-    plugins: [react()]
+    plugins: [react()],
+    server: {
+      port: 6060,
+      strictPort: true
+    }
   }
 })

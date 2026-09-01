@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "electron-vite dev",
+    "debug:electron": "node scripts/debug-electron.cjs",
     "build": "npm run typecheck && electron-vite build && npm run rebuild:electron",
     "preview": "electron-vite preview",
     "postinstall": "electron-rebuild -f -w better-sqlite3",

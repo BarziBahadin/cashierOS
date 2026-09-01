@@ -75,4 +75,10 @@ const api: CashierApi = {
   resetTransactionalData: (token, adminSecret) =>
     ipcRenderer.invoke("resetTransactionalData", token, adminSecret),
 };
-contextBridge.exposeInMainWorld("cashierOS", Object.freeze(api));
+try {
+  contextBridge.exposeInMainWorld("cashierOS", Object.freeze(api));
+  console.log("[cashierOS:preload] API exposed successfully");
+} catch (error) {
+  console.error("[cashierOS:preload] Failed to expose API", error);
+  throw error;
+}

@@ -74,6 +74,9 @@ export function App() {
   );
   useEffect(() => {
     if (!window.cashierOS) {
+      console.error(
+        "[cashierOS:renderer] window.cashierOS is missing; the preload API was not injected",
+      );
       setStartupError(t("The secure desktop connection did not load."));
       return;
     }
