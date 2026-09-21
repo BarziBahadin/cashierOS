@@ -11,17 +11,17 @@ The current version uses Iraqi dinars (IQD) and cash payments.
 3. [Sign in and sign out](#3-sign-in-and-sign-out)
 4. [Admin and cashier access](#4-admin-and-cashier-access)
 5. [Prepare the restaurant](#5-prepare-the-restaurant)
-6. [Open a cashier shift](#6-open-a-cashier-shift)
+6. [Open a cash drawer](#6-open-a-cash-drawer)
 7. [Create and complete an order](#7-create-and-complete-an-order)
 8. [Receipt preview and printing](#8-receipt-preview-and-printing)
-9. [Close a cashier shift](#9-close-a-cashier-shift)
+9. [Close a cash drawer](#9-close-a-cash-drawer)
 10. [Dashboard](#10-dashboard)
 11. [Orders](#11-orders)
 12. [Menu management](#12-menu-management)
 13. [Inventory and recipes](#13-inventory-and-recipes)
-14. [Purchases](#14-purchases)
-15. [Accounting](#15-accounting)
-16. [Reports](#16-reports)
+14. [Stock receiving and daily costs](#14-stock-receiving-and-daily-costs)
+15. [Reports & Accounting](#15-reports--accounting)
+16. [Report ranges and exports](#16-report-ranges-and-exports)
 17. [Users and permissions](#17-users-and-permissions)
 18. [Printers and print queue](#18-printers-and-print-queue)
 19. [System and audit logs](#19-system-and-audit-logs)
@@ -109,10 +109,8 @@ An administrator can access every module by default:
 - Orders
 - Menu
 - Inventory
-- Purchases
-- Accounting
-- Reports
-- Shifts
+- Reports & Accounting
+- Cash Drawer
 - Users
 - Printers
 - System Logs
@@ -126,7 +124,7 @@ A cashier normally sees:
 
 - POS
 - Orders
-- Shifts
+- Cash Drawer
 
 An administrator can change individual permissions from **Users → Permissions**. The
 sidebar only shows modules the signed-in user is allowed to access.
@@ -149,15 +147,15 @@ Before taking the first order, complete these tasks:
 The **Dashboard** displays a first-run checklist when important configuration is
 missing.
 
-## 6. Open a cashier shift
+## 6. Open a cash drawer
 
 A cashier must have an open shift before completing a sale.
 
 1. Open **POS**.
-2. Select **Open shift**.
+2. Select **Open cash drawer**.
 3. Enter the cash already inside the drawer.
 4. Enter `0` if the drawer is empty.
-5. Select **Open shift** in the form.
+5. Select **Open cash drawer** in the form.
 
 Open one shift when a cashier begins work. Do not create a new shift for every order.
 
@@ -169,7 +167,7 @@ on the POS confirms that the shift is open.
 1. Open **POS**.
 2. Select a category on the left.
 3. Select a product to add it to the current order.
-4. Use the plus and minus buttons to change quantities.
+4. For items sold by kg, enter a weight such as `1.250`. Click the weight in the cart to edit it. For pieces, use the plus and minus buttons.
 5. Use **Clear** to empty the order if necessary.
 6. Review the subtotal, service charge, and total.
 7. Select **Complete cash sale**.
@@ -211,15 +209,24 @@ Cashier receipt dates use the fixed `DD/MM/YY HH:MM` format. For example, 11 Aug
 The receipt preview works in the web interface. Direct network printing and silent
 system-printer output require the Electron desktop application.
 
-## 9. Close a cashier shift
+## 9. Close a cash drawer
 
 At the end of a cashier's work period:
 
 1. Count all physical cash in the drawer.
-2. Open **Shifts**.
+2. Open **Cash Drawer**.
 3. Find the open shift.
-4. Select **Close shift**.
-5. Enter the actual cash counted in IQD.
+4. Select **Close cash drawer**.
+5. Review the displayed purchase cost per kg or piece for each sold product. Keep it or edit it for this drawer.
+6. Enter the actual cash counted in IQD.
+7. Select **Confirm costs & close drawer**.
+
+The reviewed costs apply to all paid sales of that product in this drawer and become
+its default for future sales. Older closed drawers retain their cost snapshots.
+Leave a cost blank to preserve the existing sale costs. Unknown costs remain unknown;
+reports show incomplete profit rather than treating missing costs as zero.
+Cancelling the dialog saves nothing. Recorded costs in open drawers are provisional
+until the closing review.
 
 The shift table records:
 
@@ -292,6 +299,12 @@ Lower display-order numbers appear first.
 
 ### Add a menu item
 
+Choose **Sold by → Weight (kg, up to 3 decimals)** for fish sold by weight, or
+**Fixed quantity (pieces)** for whole items. Enter selling price and purchase cost
+per selected unit. Existing products default to pieces and an unrecorded product cost.
+A unit cannot be changed while that product has paid sales in an open drawer.
+
+
 1. Select **Menu item**.
 2. Enter the English name and, optionally, the Kurdish Sorani name.
 3. Select a category.
@@ -352,7 +365,7 @@ Chicken Burger
 7. Keep **Item is active** selected and choose **Save item**.
 
 A new inventory item starts with a current stock balance of zero. Creating or editing
-the item does not receive stock. Use **Purchases** or **Adjust** to add a quantity.
+the item does not receive stock. Use **Adjust stock → Manual in** to add a quantity.
 
 ### Units and base units
 
@@ -488,155 +501,63 @@ For example, if a three-burger order consumed `450,000 mg` of chicken and `3` pi
 bread, voiding that order returns those exact quantities and also creates the financial
 refund.
 
-## 14. Purchases
+## 14. Stock receiving and daily costs
 
-Purchases represent stock that has already been bought and received. They increase
-inventory and post a matching financial purchase record in one transaction.
+The Purchases screen has been removed. Existing purchase records remain in the database,
+financial ledger and exports.
 
-### Simple inventory-to-purchase flow
+Use **Inventory → Adjust stock → Manual in** to receive stock. Inventory quantities
+remain in base units: `1 kg = 1,000,000 mg`. A product sold by kg should use a recipe
+for one kg; for example, `1,000,000 mg` of fish per kg sold. A sale of `1.250 kg`
+then deducts `1,250,000 mg` from inventory.
 
-```text
-Create the item once in Inventory
-        ↓
-Select that existing item in Purchases
-        ↓
-Enter the supplier, purchased quantity, and total cost
-        ↓
-Save the purchase to increase its inventory balance
-        ↓
-Add the inventory item to menu recipes when sales should consume it
-```
+Enter the **Purchase cost per unit (IQD)** in the menu item editor. This is the cost
+of one kg or one piece, matching **Sold by**. For example, purchase cost `4000` and
+selling price `6000` per kg produce `2500 IQD` gross profit on `1.250 kg` before
+expenses. The closing review lets you replace `4000` with today's cost.
 
-For example, first create `Chicken` in **Inventory**. It starts with zero stock. Then
-open **Purchases**, select `Chicken` from the dropdown, enter the purchased quantity and
-cost, and save. Create an inventory item only once; every later purchase selects the
-same item and adds more stock to it.
+Product profit uses this menu-item cost, not the inventory ingredient's purchase-cost
+field or automatic batch/FIFO costing. Stock adjustments do not create an expense or
+cash withdrawal. Use the financial ledger for money paid out; record stock purchases
+as cash out rather than an operating expense to avoid subtracting both the cash payment
+and the cost of goods from profit.
 
-1. Create the inventory item first.
-2. Open **Purchases**.
-3. Select **Purchase**.
-4. Select the inventory item from the dropdown.
-5. Enter the supplier name.
-6. Confirm or change the purchase date and time.
-7. Enter the quantity in the item's displayed base unit.
-8. Enter the total line cost in IQD and select **Save purchase**.
+## 15. Reports & Accounting
 
-The current Purchases screen records one inventory item per purchase. The application
-service can support multi-line purchases in a future interface.
+The combined screen shows sales, service, order count, average order, product and
+category sales, cost of goods, gross profit, net profit, gross margin and return on
+recorded costs. Quantities are separated by kg and pieces.
 
-### Purchase example
+- Gross profit = product sales − cost of goods sold.
+- Net profit = gross profit + service income − recorded expenses.
+- Gross margin = gross profit / product sales × 100.
+- Return on recorded costs = net profit / (cost of goods + expenses) × 100.
 
-Suppose the restaurant buys 5 kg of chicken for 50,000 IQD. Because chicken stock is
-stored in milligrams, enter:
+The return metric measures the recorded costs for the selected period; it is not a
+return on the total capital invested in the business. Zero denominators display a dash.
+If any sale is missing a cost, overall profit and return display a dash. Old sales
+without cost snapshots remain incomplete rather than being repriced at today's cost.
+Voided orders are excluded from product sales and profit.
 
-```text
-Inventory item: Chicken
-Quantity:       5,000,000 mg
-Line total:     50,000 IQD
-Supplier:       Local supplier
-```
+Under **Cash & expense ledger**:
 
-Saving the purchase performs all these operations together:
+- **Cash in:** Record money added to cash; this is not profit.
+- **Cash out:** Record money removed from cash; this is not an operating expense.
+- **Expense:** Record costs such as ice, transport, wages or rent. These reduce net profit.
 
-```text
-Chicken stock:       0 → 5,000,000 mg
-Inventory movement:  PURCHASE +5,000,000 mg
-Purchase history:    Local supplier, 50,000 IQD
-Accounting entry:    PURCHASE 50,000 IQD
-Latest chicken cost: 10,000 IQD per kg
-```
+Enter a positive whole IQD amount and a description. Entries are associated with the
+signed-in user's open drawer, when present, so its expected cash includes them.
+Without an open drawer, entries affect the business ledger only. Stock waste does not
+automatically become a financial expense; record its value as an expense when needed.
 
-If any part fails, none of the purchase is saved.
+## 16. Report ranges and exports
 
-### Purchase-cost calculation
+Use **Reports & Accounting** and select Today, Yesterday, Last 7 days, Last 30 days
+All time, or Custom inclusive dates. The same date range applies to product profit and expenses.
 
-The purchase total and received quantity update the item's latest purchase cost:
-
-| Selected unit               | Calculated cost     |
-| --------------------------- | ------------------- |
-| `kg`                        | Cost per kilogram   |
-| `g`                         | Cost per gram       |
-| `liter`                     | Cost per liter      |
-| `ml`                        | Cost per ml         |
-| `piece`, `box`, or `bottle` | Cost per base piece |
-
-For example, `50,000 IQD ÷ 5 kg` produces a latest purchase cost of `10,000 IQD per
-kg`.
-
-The stored purchase cost is the latest calculated cost, not a weighted historical
-average. cashierOS does not currently calculate cost of goods sold, profit per menu
-item, supplier debt, unpaid invoices, or configurable box/bottle conversions. The full
-purchase amount is recorded in accounting when the stock is received.
-
-### Complete inventory example
-
-```text
-1. Create Chicken
-   Current stock = 0 mg
-
-2. Purchase 5 kg for 50,000 IQD
-   Current stock = 5,000,000 mg
-   Accounting purchase = 50,000 IQD
-
-3. Add Chicken to the Chicken Burger recipe
-   Chicken required = 150,000 mg per burger
-
-4. Sell 3 burgers
-   Sale deduction = 450,000 mg
-   Current stock = 4,550,000 mg
-
-5. Record 50,000 mg as waste
-   Current stock = 4,500,000 mg
-
-6. Void the three-burger order
-   Inventory return = 450,000 mg
-   Final stock = 4,950,000 mg
-```
-
-The core rules are:
-
-```text
-Purchases and positive adjustments increase inventory.
-Recipes and completed sales decrease inventory.
-Waste and manual removals decrease inventory.
-Voided sales return the original inventory usage.
-Every quantity change creates a permanent movement record.
-```
-
-## 15. Accounting
-
-The **Accounting** screen summarizes the last 30 days:
-
-- Sales
-- Service charges
-- Purchases
-- Expenses
-- Estimated result
-
-Available actions:
-
-- **Cash in:** Record money added to restaurant cash.
-- **Cash out:** Record money removed from restaurant cash.
-- **Expense:** Record an operating expense.
-
-Enter an IQD amount and a clear description for each manual entry. These records affect
-the financial ledger and shift expected-cash calculations where applicable.
-
-## 16. Reports
-
-Use **Reports** for management summaries. Available ranges are:
-
-- Today
-- Yesterday
-- Last 7 days
-- Last 30 days
-- Custom inclusive dates
-
-Reports include sales totals, order counts, average order, product sales, category
-sales, inventory, purchases, shifts, and financial data.
-
-Select **Export PDF** for a printable management report or **Export XLSX** for a
-structured workbook.
+Select **Export PDF** or **Export XLSX**. Exports include the profit and cost figures,
+missing-cost indicators and historical purchase data. The order detail list is capped
+at 1,000 rows; summary and product totals include every matching paid sale.
 
 ## 17. Users and permissions
 
@@ -668,7 +589,7 @@ Important permission examples:
 - `orders.void`: Void paid orders.
 - `shifts.use`: Open and close shifts.
 - `menu.manage`: Manage categories, products, and recipes.
-- `inventory.manage`: Manage inventory and purchases.
+- `inventory.manage`: Manage inventory.
 - `accounting.manage`: Access accounting.
 - `reports.read`: Access reports and exports.
 - `users.manage`: Manage users and permissions.
@@ -803,7 +724,7 @@ and service snapshots after settings change.
 2. Review totals before completing sales.
 3. Confirm the receipt preview or print it.
 4. Monitor low stock and failed print jobs.
-5. Record purchases, expenses, cash-in, and cash-out when they happen.
+5. Receive stock with Inventory adjustments and record expenses, cash-in, and cash-out when they happen.
 
 ### Closing
 
@@ -831,7 +752,7 @@ Restart cashierOS to ensure the latest build is loaded. Current workflows use in
 dialogs instead of unsupported browser prompts. If the problem remains, check **System
 Logs** for the button event and record the screen and button name.
 
-### I cannot see Accounting or another module
+### I cannot see Reports & Accounting or another module
 
 The signed-in account does not have the required permission. Sign in as an administrator
 and enable it from **Users → Permissions**.

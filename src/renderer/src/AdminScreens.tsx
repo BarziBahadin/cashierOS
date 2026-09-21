@@ -1,7 +1,6 @@
+import { lineAmount } from "../../shared/calculations";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
   Ban,
   Boxes,
   DatabaseBackup,
@@ -23,7 +22,6 @@ import {
   X,
 } from "lucide-react";
 import type {
-  AccountingData,
   BackupRow,
   DashboardData,
   InventoryRow,
@@ -31,7 +29,6 @@ import type {
   OrderRow,
   PrinterRow,
   PrintJobRow,
-  PurchaseRow,
   ReceiptPrintData,
   ReportData,
   ShiftRow,
@@ -46,8 +43,6 @@ export type AdminScreen =
   | "dashboard"
   | "orders"
   | "inventory"
-  | "purchases"
-  | "accounting"
   | "reports"
   | "users"
   | "printers"
@@ -114,11 +109,15 @@ export function AdminScreens({
   screen,
   token,
   isAdmin,
+  canManageAccounting,
+  canUseDrawers,
   restaurant,
 }: {
   screen: AdminScreen;
   token: string;
   isAdmin: boolean;
+  canManageAccounting: boolean;
+  canUseDrawers: boolean;
   restaurant: string;
 }) {
   switch (screen) {
@@ -128,12 +127,14 @@ export function AdminScreens({
       return <Orders token={token} restaurant={restaurant} />;
     case "inventory":
       return <Inventory token={token} />;
-    case "purchases":
-      return <Purchases token={token} />;
-    case "accounting":
-      return <Accounting token={token} />;
     case "reports":
-      return <Reports token={token} />;
+      return (
+        <Reports
+          token={token}
+          canManageAccounting={canManageAccounting}
+          canUseDrawers={canUseDrawers}
+        />
+      );
     case "users":
       return <Users token={token} />;
     case "printers":
@@ -197,7 +198,7 @@ function Dashboard({ token }: { token: string }) {
               {t("Configure Cashier, Kitchen and Cafe printers")}
             </li>
             <li className={data.openShifts ? "done" : ""}>
-              {t("Open a cashier shift with opening cash")}
+              {t("Open a cash drawer with opening cash")}
             </li>
           </ol>
         </section>
@@ -213,7 +214,7 @@ function Dashboard({ token }: { token: string }) {
           value={<Money value={data.todayService} />}
         />
         <Metric label="Paid orders" value={data.todayOrders} />
-        <Metric label="Open shifts" value={data.openShifts} />
+        <Metric label="Open cash drawers" value={data.openShifts} />
         <Metric
           label="Failed prints"
           value={data.failedPrintJobs}
@@ -332,7 +333,8 @@ function Orders({ token, restaurant }: { token: string; restaurant: string }) {
                   <div key={`${line.name}-${index}`}>
                     <span className="receipt-item-name">
                       <span>
-                        {line.quantity} × {name(line)}
+                        {line.quantity} {line.saleUnit === "kg" ? t("kg") : "×"}{" "}
+                        {name(line)}
                       </span>
                       {line.nameKu && language === "en" && (
                         <small lang="ckb" dir="rtl">
@@ -340,7 +342,9 @@ function Orders({ token, restaurant }: { token: string; restaurant: string }) {
                         </small>
                       )}
                     </span>
-                    <b>{formatIQD(line.quantity * line.unitPrice)}</b>
+                    <b>
+                      {formatIQD(lineAmount(line.unitPrice, line.quantity))}
+                    </b>
                   </div>
                 ))}
               </div>
@@ -757,269 +761,15 @@ function Inventory({ token }: { token: string }) {
     </Page>
   );
 }
-function Purchases({ token }: { token: string }) {
-  const { t, name } = useI18n();
-  const list = useData<PurchaseRow[]>(
-    useCallback(() => window.cashierOS.purchases(token), [token]),
-    [],
-  );
-  const stock = useData<InventoryRow[]>(
-    useCallback(() => window.cashierOS.inventory(token), [token]),
-    [],
-  );
-  const [purchaseOpen, setPurchaseOpen] = useState(false);
-  const [selectedItemId, setSelectedItemId] = useState("");
-  const [purchaseError, setPurchaseError] = useState("");
-  const [purchaseSaving, setPurchaseSaving] = useState(false);
-  const selectedItem = stock.data.find((item) => item.id === selectedItemId);
-  async function openPurchase() {
-    if (!stock.data.length) {
-      await appAlert(t("Create an inventory item first."));
-      return;
-    }
-    setSelectedItemId(stock.data[0]!.id);
-    setPurchaseError("");
-    setPurchaseOpen(true);
-  }
-  function closePurchase() {
-    if (purchaseSaving) return;
-    setPurchaseOpen(false);
-    setPurchaseError("");
-  }
-  async function savePurchase(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const supplierName = String(form.get("supplierName") || "").trim();
-    const purchasedAt = String(form.get("purchasedAt"));
-    setPurchaseSaving(true);
-    setPurchaseError("");
-    try {
-      await window.cashierOS.createPurchase(token, {
-        ...(supplierName ? { supplierName } : {}),
-        purchasedAt: new Date(purchasedAt).toISOString(),
-        items: [
-          {
-            inventoryItemId: selectedItemId,
-            quantityBase: Number(form.get("quantityBase")),
-            lineTotal: Number(form.get("lineTotal")),
-          },
-        ],
-      });
-      setPurchaseOpen(false);
-      await Promise.all([list.refresh(), stock.refresh()]);
-    } catch (e) {
-      setPurchaseError(errorMessage(e));
-    } finally {
-      setPurchaseSaving(false);
-    }
-  }
-  return (
-    <Page>
-      <Head
-        title="Purchases"
-        subtitle="Receive stock and post its financial entry atomically."
-        action={
-          <div className="actions">
-            <button className="primary" onClick={() => void openPurchase()}>
-              <PackagePlus size={17} aria-hidden="true" />
-              {t("Purchase")}
-            </button>
-          </div>
-        }
-      />
-      <ErrorBanner message={list.error || stock.error} />
-      <DataTable
-        heads={["Date", "Supplier", "Items", "Total", "Created by"]}
-        rows={list.data.map((x) => [
-          new Date(x.purchasedAt).toLocaleString(),
-          x.supplierName || "—",
-          x.itemCount,
-          <Money value={x.total} />,
-          x.actor,
-        ])}
-      />
-      {purchaseOpen && (
-        <div className="modal-backdrop">
-          <section className="modal" aria-modal="true" role="dialog">
-            <header>
-              <div>
-                <h2>{t("New purchase")}</h2>
-                <small>
-                  {t("Receive inventory and record its total cost.")}
-                </small>
-              </div>
-              <button
-                className="icon-button"
-                onClick={closePurchase}
-                disabled={purchaseSaving}
-                aria-label={t("Close purchase form")}
-              >
-                <X size={20} aria-hidden="true" />
-              </button>
-            </header>
-            <form className="form-grid" onSubmit={savePurchase}>
-              <label>
-                {t("Inventory item")}
-                <select
-                  name="inventoryItemId"
-                  value={selectedItemId}
-                  onChange={(event) => setSelectedItemId(event.target.value)}
-                  autoFocus
-                >
-                  {stock.data.map((item) => (
-                    <option value={item.id} key={item.id}>
-                      {name(item)} ({item.baseUnit})
-                      {item.active ? "" : ` · ${t("inactive")}`}
-                    </option>
-                  ))}
-                </select>
-                {selectedItem && (
-                  <small>
-                    {t("Current stock: {quantity} {unit}", {
-                      quantity: selectedItem.currentQuantityBase,
-                      unit: selectedItem.baseUnit,
-                    })}
-                  </small>
-                )}
-              </label>
-              <label>
-                {t("Supplier")} <small>{t("optional")}</small>
-                <input
-                  name="supplierName"
-                  defaultValue={t("Local supplier")}
-                  maxLength={100}
-                />
-              </label>
-              <label>
-                {t("Purchase date and time")}
-                <input
-                  name="purchasedAt"
-                  type="datetime-local"
-                  defaultValue={localDateTimeValue()}
-                  required
-                />
-              </label>
-              <label>
-                {t("Quantity ({unit})", {
-                  unit: selectedItem?.baseUnit ?? t("base unit"),
-                })}
-                <input
-                  name="quantityBase"
-                  type="number"
-                  min="1"
-                  step="1"
-                  defaultValue="1"
-                  required
-                />
-              </label>
-              <label>
-                {t("Total cost (IQD)")}
-                <input
-                  name="lineTotal"
-                  type="number"
-                  min="1"
-                  step="1"
-                  defaultValue="1"
-                  required
-                />
-              </label>
-              {purchaseError && <p className="error">{purchaseError}</p>}
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  onClick={closePurchase}
-                  disabled={purchaseSaving}
-                >
-                  {t("Cancel")}
-                </button>
-                <button className="primary" disabled={purchaseSaving}>
-                  <Save size={17} aria-hidden="true" />
-                  {t(purchaseSaving ? "Saving…" : "Save purchase")}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
-    </Page>
-  );
-}
-function Accounting({ token }: { token: string }) {
-  const { t } = useI18n();
-  const load = useCallback(
-    () => window.cashierOS.accounting(token, range()),
-    [token],
-  );
-  const { data, error, refresh } = useData<AccountingData>(load, {
-    sales: 0,
-    service: 0,
-    purchases: 0,
-    expenses: 0,
-    cashIn: 0,
-    cashOut: 0,
-    result: 0,
-    transactions: [],
-  });
-  async function entry(type: "EXPENSE" | "CASH_IN" | "CASH_OUT") {
-    try {
-      await window.cashierOS.createCashEntry(token, {
-        type,
-        amount: Number(await appPrompt("Amount (IQD)", "0")),
-        description: (await appPrompt("Description")) || "",
-      });
-      await refresh();
-    } catch (e) {
-      await appAlert(errorMessage(e));
-    }
-  }
-  return (
-    <Page>
-      <Head
-        title="Accounting"
-        subtitle="Restaurant cash and financial ledger for the last 30 days."
-        action={
-          <div className="actions">
-            <button onClick={() => entry("CASH_IN")}>
-              <ArrowDownToLine size={16} aria-hidden="true" />
-              {t("Cash in")}
-            </button>
-            <button onClick={() => entry("CASH_OUT")}>
-              <ArrowUpFromLine size={16} aria-hidden="true" />
-              {t("Cash out")}
-            </button>
-            <button className="primary" onClick={() => entry("EXPENSE")}>
-              <Plus size={17} aria-hidden="true" />
-              {t("Expense")}
-            </button>
-          </div>
-        }
-      />
-      <ErrorBanner message={error} />
-      <div className="metric-grid">
-        <Metric label="Sales" value={<Money value={data.sales} />} />
-        <Metric label="Service" value={<Money value={data.service} />} />
-        <Metric label="Purchases" value={<Money value={data.purchases} />} />
-        <Metric label="Expenses" value={<Money value={data.expenses} />} />
-        <Metric
-          label="Estimated result"
-          value={<Money value={data.result} />}
-          tone={data.result >= 0 ? "green" : "red"}
-        />
-      </div>
-      <DataTable
-        heads={["Time", "Type", "Description", "Amount", "Actor"]}
-        rows={data.transactions.map((x) => [
-          new Date(x.createdAt).toLocaleString(),
-          <Status value={x.type} />,
-          x.description,
-          <Money value={x.amount} />,
-          x.actor,
-        ])}
-      />
-    </Page>
-  );
-}
-function Reports({ token }: { token: string }) {
+function Reports({
+  token,
+  canManageAccounting,
+  canUseDrawers,
+}: {
+  token: string;
+  canManageAccounting: boolean;
+  canUseDrawers: boolean;
+}) {
   const { t } = useI18n();
   const [reportRange, setReportRange] = useState(range());
   const [label, setLabel] = useState("Last 30 days");
@@ -1027,7 +777,16 @@ function Reports({ token }: { token: string }) {
     () => window.cashierOS.report(token, reportRange),
     [token, reportRange],
   );
-  const { data, error } = useData<ReportData>(load, {
+  const { data, error, refresh } = useData<ReportData>(load, {
+    profitability: {
+      cost: 0,
+      expenses: 0,
+      missingCosts: 0,
+      grossProfit: 0,
+      netProfit: 0,
+      margin: null,
+      roi: null,
+    },
     summary: { orders: 0, sales: 0, service: 0, averageOrder: 0 },
     orders: [],
     products: [],
@@ -1037,6 +796,26 @@ function Reports({ token }: { token: string }) {
     shifts: [],
     financial: [],
   });
+  async function entry(type: "EXPENSE" | "CASH_IN" | "CASH_OUT") {
+    try {
+      const amount = await appPrompt("Amount (IQD)", "0");
+      if (amount === null) return;
+      const description = await appPrompt("Description");
+      if (!description?.trim()) return;
+      const drawer = canUseDrawers
+        ? await window.cashierOS.currentShift(token)
+        : null;
+      await window.cashierOS.createCashEntry(token, {
+        type,
+        amount: Number(amount),
+        description,
+        ...(drawer ? { shiftId: drawer.id } : {}),
+      });
+      await refresh();
+    } catch (e) {
+      await appAlert(errorMessage(e));
+    }
+  }
   async function exportFile(format: "PDF" | "XLSX") {
     try {
       await window.cashierOS.exportReport(token, {
@@ -1070,7 +849,7 @@ function Reports({ token }: { token: string }) {
   return (
     <Page>
       <Head
-        title="Reports"
+        title="Reports & Accounting"
         subtitle={`${t(label)}. ${t("Exports contain structured management data.")}`}
         action={
           <div className="actions">
@@ -1094,6 +873,17 @@ function Reports({ token }: { token: string }) {
         <button onClick={() => preset(30, "Last 30 days")}>
           {t("30 days")}
         </button>
+        <button
+          onClick={() => {
+            setReportRange({
+              from: "1970-01-01T00:00:00.000Z",
+              toExclusive: range().toExclusive,
+            });
+            setLabel("All time");
+          }}
+        >
+          {t("All time")}
+        </button>
         <button onClick={custom}>{t("Custom")}</button>
       </div>
       <ErrorBanner message={error} />
@@ -1109,13 +899,83 @@ function Reports({ token }: { token: string }) {
           value={<Money value={data.summary.averageOrder} />}
         />
       </div>
+      {data.profitability.missingCosts > 0 && (
+        <p className="banner">
+          {t(
+            "Some sales have no recorded cost. Profit and return are incomplete until costs are recorded.",
+          )}
+        </p>
+      )}
+      <div className="metric-grid">
+        <Metric
+          label="Recorded cost of goods"
+          value={<Money value={data.profitability.cost} />}
+        />
+        <Metric
+          label="Gross profit"
+          value={
+            data.profitability.grossProfit === null ? (
+              "—"
+            ) : (
+              <Money value={data.profitability.grossProfit} />
+            )
+          }
+        />
+        <Metric
+          label="Expenses"
+          value={<Money value={data.profitability.expenses} />}
+        />
+        <Metric
+          label="Net profit"
+          value={
+            data.profitability.netProfit === null ? (
+              "—"
+            ) : (
+              <Money value={data.profitability.netProfit} />
+            )
+          }
+        />
+        <Metric
+          label="Gross margin"
+          value={
+            data.profitability.margin === null
+              ? "—"
+              : `${data.profitability.margin.toFixed(1)}%`
+          }
+        />
+        <Metric
+          label="Return on recorded costs"
+          value={
+            data.profitability.roi === null
+              ? "—"
+              : `${data.profitability.roi.toFixed(1)}%`
+          }
+        />
+      </div>
+      <p className="muted">
+        {t(
+          "Net profit = sales + service − cost of goods − recorded expenses. Return = net profit / (cost of goods + expenses). Cash deposits and withdrawals do not change profit.",
+        )}
+      </p>
       <h2 className="section-title">{t("Product sales")}</h2>
       <DataTable
-        heads={["Product", "Quantity", "Sales"]}
+        heads={[
+          "Product",
+          "Quantity",
+          "Sales",
+          "Cost of goods",
+          "Gross profit",
+          "Margin",
+        ]}
         rows={data.products.map((x) => [
           x.name,
-          x.quantity,
+          `${x.quantity} ${t(x.saleUnit)}`,
           <Money value={x.sales} />,
+          x.missingCosts ? t("Incomplete cost") : <Money value={x.cost} />,
+          x.missingCosts ? "—" : <Money value={x.profit} />,
+          x.missingCosts || !x.sales
+            ? "—"
+            : `${((x.profit / x.sales) * 100).toFixed(1)}%`,
         ])}
       />
       <h2 className="section-title">{t("Category sales")}</h2>
@@ -1123,8 +983,27 @@ function Reports({ token }: { token: string }) {
         heads={["Category", "Quantity", "Sales"]}
         rows={data.categories.map((x) => [
           x.name,
-          x.quantity,
+          `${x.quantity} ${t(x.saleUnit)}`,
           <Money value={x.sales} />,
+        ])}
+      />
+      <h2 className="section-title">{t("Cash & expense ledger")}</h2>
+      {canManageAccounting && (
+        <div className="actions">
+          <button onClick={() => entry("CASH_IN")}>{t("Cash in")}</button>
+          <button onClick={() => entry("CASH_OUT")}>{t("Cash out")}</button>
+          <button className="primary" onClick={() => entry("EXPENSE")}>
+            {t("Expense")}
+          </button>
+        </div>
+      )}
+      <DataTable
+        heads={["Time", "Type", "Description", "Amount"]}
+        rows={data.financial.map((x) => [
+          new Date(x.createdAt).toLocaleString(),
+          <Status value={x.type} />,
+          x.description,
+          <Money value={x.amount} />,
         ])}
       />
     </Page>
@@ -1991,21 +1870,67 @@ function Shifts({ token }: { token: string }) {
   const { t } = useI18n();
   const load = useCallback(() => window.cashierOS.shifts(token), [token]);
   const { data, error, refresh } = useData<ShiftRow[]>(load, []);
+  const [closing, setClosing] = useState<ShiftRow | null>(null);
+  const [costs, setCosts] = useState<
+    Array<{
+      productId: string;
+      name: string;
+      saleUnit: "piece" | "kg";
+      quantity: number;
+      sellingPrice: number;
+      purchaseCost: number | null;
+      draft: string;
+    }>
+  >([]);
+  const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState("");
   async function close(x: ShiftRow) {
+    setBusy(true);
     try {
-      await window.cashierOS.closeShift(token, {
-        shiftId: x.id,
-        actualCash: Number(await appPrompt("Actual cash counted (IQD)", "0")),
-      });
-      await refresh();
+      const rows = await window.cashierOS.shiftCosts(token, x.id);
+      setCosts(
+        rows.map((row) => ({
+          ...row,
+          draft: row.purchaseCost === null ? "" : String(row.purchaseCost),
+        })),
+      );
+      setDialogError("");
+      setClosing(x);
     } catch (e) {
       await appAlert(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function finish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!closing || busy) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setDialogError("");
+    try {
+      await window.cashierOS.closeShift(token, {
+        shiftId: closing.id,
+        actualCash: Number(form.get("actualCash")),
+        costs: costs
+          .filter((x) => x.draft !== "")
+          .map((x) => ({
+            productId: x.productId,
+            purchaseCost: Number(x.draft),
+          })),
+      });
+      setClosing(null);
+      await refresh();
+    } catch (e) {
+      setDialogError(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
   }
   return (
     <Page>
       <Head
-        title="Cashier shifts"
+        title="Cash Drawer"
         subtitle="Opening, expected, actual, and cash differences."
       />
       <ErrorBanner message={error} />
@@ -2029,15 +1954,127 @@ function Shifts({ token }: { token: string }) {
           x.actualCash === null ? "—" : <Money value={x.actualCash} />,
           x.difference === null ? "—" : <Money value={x.difference} />,
           x.status === "OPEN" ? (
-            <button className="table-action" onClick={() => close(x)}>
+            <button
+              className="table-action"
+              disabled={busy}
+              onClick={() => close(x)}
+            >
               <LockKeyhole size={15} aria-hidden="true" />
-              {t("Close shift")}
+              {t("Close cash drawer")}
             </button>
           ) : (
             "—"
           ),
         ])}
       />
+      {closing && (
+        <div className="modal-backdrop">
+          <section
+            className="modal drawer-close-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="drawer-close-title"
+          >
+            <h2 id="drawer-close-title">
+              {t("Review costs & close cash drawer")}
+            </h2>
+            <p>
+              {closing.cashier} · {new Date(closing.openedAt).toLocaleString()}
+            </p>
+            <p className="muted">
+              {t(
+                "Review the purchase cost per kg or piece for this drawer. These costs apply to its sales and become the default for future sales. Closed drawers stay unchanged.",
+              )}
+            </p>
+            <form className="form-grid" onSubmit={finish}>
+              <div className="data-table">
+                <table>
+                  <thead>
+                    <tr>
+                      {[
+                        "Product",
+                        "Quantity",
+                        "Average selling price",
+                        "Purchase cost per unit (IQD)",
+                      ].map((h) => (
+                        <th key={h}>{t(h)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {costs.map((x, index) => (
+                      <tr key={x.productId}>
+                        <td>{x.name}</td>
+                        <td>
+                          {x.quantity} {t(x.saleUnit)}
+                        </td>
+                        <td>
+                          <Money value={x.sellingPrice} /> / {t(x.saleUnit)}
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            aria-label={`${t("Purchase cost")} ${x.name}`}
+                            value={x.draft}
+                            placeholder={t("Not recorded")}
+                            disabled={busy}
+                            onChange={(e) =>
+                              setCosts((rows) =>
+                                rows.map((row, i) =>
+                                  i === index
+                                    ? { ...row, draft: e.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!costs.length && (
+                <p>{t("No paid sales in this cash drawer.")}</p>
+              )}
+              {costs.some((x) => x.draft === "") && (
+                <p className="banner">
+                  {t(
+                    "Leave blank to keep existing sale costs. Sales without costs will be marked incomplete in reports.",
+                  )}
+                </p>
+              )}
+              <label>
+                {t("Actual cash counted (IQD)")}
+                <input
+                  name="actualCash"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  autoFocus
+                  disabled={busy}
+                />
+              </label>
+              <ErrorBanner message={dialogError} />
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setClosing(null)}
+                >
+                  {t("Cancel")}
+                </button>
+                <button className="primary" disabled={busy}>
+                  {t(busy ? "Saving…" : "Confirm costs & close drawer")}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </Page>
   );
 }

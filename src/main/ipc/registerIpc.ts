@@ -26,7 +26,7 @@ const loginSchema = z.object({
 });
 const cartSchema = z
   .array(
-    z.object({ productId: uuid, quantity: z.number().int().min(1).max(999) }),
+    z.object({ productId: uuid, quantity: z.number().min(0.001).max(999) }),
   )
   .min(1)
   .max(200);
@@ -51,6 +51,8 @@ const productSchema = z.object({
   nameAr: z.string().trim().max(120).optional(),
   nameKu: z.string().trim().max(120).optional(),
   price: money,
+  saleUnit: z.enum(["piece", "kg"]).default("piece"),
+  purchaseCost: money.nullable().default(null),
   destination: z.enum(["KITCHEN", "CAFE"]),
   displayOrder: z.number().int().min(0).max(10000),
   active: z.boolean(),
@@ -132,6 +134,8 @@ export function registerIpc(deps: {
         nameAr: input.nameAr ?? null,
         nameKu: input.nameKu ?? null,
         price: input.price,
+        saleUnit: input.saleUnit,
+        purchaseCost: input.purchaseCost,
         destination: input.destination,
         displayOrder: input.displayOrder,
         active: input.active,
@@ -299,9 +303,21 @@ export function registerIpc(deps: {
     const user = requireUser(token, "shifts.use");
     return deps.admin.shifts(user.role === "CASHIER" ? user.id : undefined);
   });
+  handle("shiftCosts", (token, id) =>
+    deps.admin.shiftCosts(uuid.parse(id), requireUser(token, "shifts.use")),
+  );
   handle("closeShift", (token, raw) =>
     deps.admin.closeShift(
-      z.object({ shiftId: uuid, actualCash: money }).parse(raw),
+      z
+        .object({
+          shiftId: uuid,
+          actualCash: money,
+          costs: z
+            .array(z.object({ productId: uuid, purchaseCost: money }))
+            .max(10000)
+            .default([]),
+        })
+        .parse(raw),
       requireUser(token, "shifts.use"),
     ),
   );
@@ -416,12 +432,21 @@ export function registerIpc(deps: {
       requireUser(token, "settings.manage"),
     ),
   );
+  const requireReports = (token: unknown) => {
+    const user = deps.auth.require(z.string().parse(token));
+    if (
+      !user.permissions.includes("reports.read") &&
+      !user.permissions.includes("accounting.manage")
+    )
+      throw new Error("Permission denied");
+    return user;
+  };
   handle("report", (token, raw) => {
-    requireUser(token, "reports.read");
+    requireReports(token);
     return deps.admin.report(range.parse(raw));
   });
   handle("exportReport", async (token, raw) => {
-    const actor = requireUser(token, "reports.read");
+    const actor = requireReports(token);
     const input = z
       .object({ range, format: z.enum(["PDF", "XLSX"]) })
       .parse(raw);

@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import type { Database } from "better-sqlite3";
-import { assertMoney, calculateExpectedCash } from "../../shared/calculations";
+import {
+  assertMoney,
+  lineAmount,
+  calculateExpectedCash,
+} from "../../shared/calculations";
 import type {
   AccountingData,
   DashboardData,
@@ -420,6 +424,16 @@ export class AdminService {
       stamp = now();
     this.db
       .transaction(() => {
+        if (input.shiftId) {
+          const drawer = this.db
+            .prepare(
+              "SELECT cashier_id cashierId FROM cashier_shifts WHERE id=? AND status='OPEN'",
+            )
+            .get(input.shiftId) as { cashierId: string } | undefined;
+          if (!drawer) throw new Error("An open cash drawer is required");
+          if (user.role !== "ADMIN" && drawer.cashierId !== user.id)
+            throw new Error("Permission denied");
+        }
         if (input.type === "EXPENSE")
           this.db
             .prepare(
@@ -465,8 +479,41 @@ export class AdminService {
       )
       .all(...(cashierId ? [cashierId] : [])) as ShiftRow[];
   }
+  shiftCosts(
+    shiftId: string,
+    user: SessionUser,
+  ): Array<{
+    productId: string;
+    name: string;
+    saleUnit: "piece" | "kg";
+    quantity: number;
+    sellingPrice: number;
+    purchaseCost: number | null;
+  }> {
+    const shift = this.db
+      .prepare(
+        "SELECT cashier_id cashierId,status FROM cashier_shifts WHERE id=?",
+      )
+      .get(shiftId) as { cashierId: string; status: string } | undefined;
+    if (!shift || shift.status !== "OPEN")
+      throw new Error("Open cash drawer not found");
+    if (user.role !== "ADMIN" && shift.cashierId !== user.id)
+      throw new Error("Permission denied");
+    return this.db
+      .prepare(
+        `SELECT oi.product_id productId,oi.product_name name,oi.sale_unit saleUnit,
+      round(sum(oi.quantity),3) quantity,round(sum(oi.line_total)/sum(oi.quantity)) sellingPrice,p.purchase_cost purchaseCost
+      FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN products p ON p.id=oi.product_id
+      WHERE o.shift_id=? AND o.status='PAID' GROUP BY oi.product_id,oi.sale_unit ORDER BY oi.product_name`,
+      )
+      .all(shiftId) as ReturnType<AdminService["shiftCosts"]>;
+  }
   closeShift(
-    input: { shiftId: string; actualCash: number },
+    input: {
+      shiftId: string;
+      actualCash: number;
+      costs?: Array<{ productId: string; purchaseCost: number }>;
+    },
     user: SessionUser,
   ): void {
     assertMoney(input.actualCash, "actual cash");
@@ -481,6 +528,50 @@ export class AdminService {
         if (!shift) throw new Error("Open shift not found");
         if (user.role !== "ADMIN" && shift.cashierId !== user.id)
           throw new Error("Permission denied");
+        const reviewed = input.costs ?? [];
+        if (new Set(reviewed.map((x) => x.productId)).size !== reviewed.length)
+          throw new Error("Duplicate product cost");
+        for (const cost of reviewed) {
+          assertMoney(cost.purchaseCost, "purchase cost");
+          const lines = this.db
+            .prepare(
+              `SELECT oi.id,oi.quantity,oi.unit_cost oldCost FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.shift_id=? AND o.status='PAID' AND oi.product_id=?`,
+            )
+            .all(input.shiftId, cost.productId) as Array<{
+            id: string;
+            quantity: number;
+            oldCost: number | null;
+          }>;
+          if (!lines.length)
+            throw new Error("Product was not sold in this cash drawer");
+          for (const line of lines)
+            this.db
+              .prepare(
+                "UPDATE order_items SET unit_cost=?,cost_total=? WHERE id=?",
+              )
+              .run(
+                cost.purchaseCost,
+                lineAmount(cost.purchaseCost, line.quantity),
+                line.id,
+              );
+          this.db
+            .prepare(
+              "UPDATE products SET purchase_cost=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?",
+            )
+            .run(cost.purchaseCost, now(), user.id, cost.productId);
+          this.audit(
+            user,
+            "DRAWER_COST_REVIEWED",
+            "product",
+            cost.productId,
+            {
+              shiftId: input.shiftId,
+              purchaseCost: cost.purchaseCost,
+              previousCosts: lines.map((x) => x.oldCost),
+            },
+            now(),
+          );
+        }
         const totals = this.db
           .prepare(
             `SELECT coalesce(sum(CASE WHEN transaction_type IN ('SALE','SERVICE') THEN amount ELSE 0 END),0) sales,coalesce(sum(CASE WHEN transaction_type='CASH_IN' THEN amount ELSE 0 END),0) cashIn,coalesce(sum(CASE WHEN transaction_type='REFUND' THEN amount ELSE 0 END),0) refunds,coalesce(sum(CASE WHEN transaction_type IN ('CASH_OUT','EXPENSE') THEN amount ELSE 0 END),0) cashOut FROM financial_transactions WHERE shift_id=?`,
@@ -901,27 +992,19 @@ export class AdminService {
   }
   report(range: DateRange): ReportData {
     const orders = this.orders(range);
-    const summary = {
-      orders: orders.length,
-      sales: orders
-        .filter((x) => x.status === "PAID")
-        .reduce((n, x) => n + x.subtotal, 0),
-      service: orders
-        .filter((x) => x.status === "PAID")
-        .reduce((n, x) => n + x.serviceAmount, 0),
-      averageOrder: 0,
-    };
-    summary.averageOrder = summary.orders
-      ? Math.round((summary.sales + summary.service) / summary.orders)
-      : 0;
+    const summary = this.db
+      .prepare(
+        `SELECT count(*) orders,coalesce(sum(subtotal),0) sales,coalesce(sum(service_amount),0) service,coalesce(round(avg(total)),0) averageOrder FROM orders WHERE status='PAID' AND created_at>=? AND created_at<?`,
+      )
+      .get(range.from, range.toExclusive) as ReportData["summary"];
     const products = this.db
       .prepare(
-        `SELECT oi.product_name name,sum(oi.quantity) quantity,sum(oi.line_total) sales FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='PAID' AND o.created_at>=? AND o.created_at<? GROUP BY oi.product_name ORDER BY sales DESC`,
+        `SELECT oi.product_id productId,oi.product_name name,oi.sale_unit saleUnit,round(sum(oi.quantity),3) quantity,sum(oi.line_total) sales,coalesce(sum(oi.cost_total),0) cost,coalesce(sum(CASE WHEN oi.cost_total IS NOT NULL THEN oi.line_total-oi.cost_total ELSE 0 END),0) profit,sum(CASE WHEN oi.cost_total IS NULL THEN 1 ELSE 0 END) missingCosts FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='PAID' AND o.created_at>=? AND o.created_at<? GROUP BY oi.product_id,oi.sale_unit ORDER BY sales DESC`,
       )
       .all(range.from, range.toExclusive) as ReportData["products"];
     const categories = this.db
       .prepare(
-        `SELECT c.name,sum(oi.quantity) quantity,sum(oi.line_total) sales FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN products p ON p.id=oi.product_id JOIN categories c ON c.id=p.category_id WHERE o.status='PAID' AND o.created_at>=? AND o.created_at<? GROUP BY c.id,c.name ORDER BY sales DESC`,
+        `SELECT c.name,oi.sale_unit saleUnit,round(sum(oi.quantity),3) quantity,sum(oi.line_total) sales FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN products p ON p.id=oi.product_id JOIN categories c ON c.id=p.category_id WHERE o.status='PAID' AND o.created_at>=? AND o.created_at<? GROUP BY c.id,c.name,oi.sale_unit ORDER BY sales DESC`,
       )
       .all(range.from, range.toExclusive) as ReportData["categories"];
     const inventory = this.db
@@ -944,7 +1027,31 @@ export class AdminService {
         `SELECT transaction_type type,amount,description,created_at createdAt FROM financial_transactions WHERE created_at>=? AND created_at<? ORDER BY created_at DESC`,
       )
       .all(range.from, range.toExclusive) as ReportData["financial"];
+    const expenses = financial
+      .filter((x) => x.type === "EXPENSE")
+      .reduce((n, x) => n + x.amount, 0);
+    const cost = products.reduce((n, x) => n + x.cost, 0);
+    const missingCosts = products.reduce((n, x) => n + x.missingCosts, 0);
+    const grossProfit = missingCosts ? null : summary.sales - cost;
+    const netProfit =
+      grossProfit === null ? null : grossProfit + summary.service - expenses;
+    const profitability = {
+      cost,
+      expenses,
+      missingCosts,
+      grossProfit,
+      netProfit,
+      margin:
+        grossProfit === null || !summary.sales
+          ? null
+          : (grossProfit / summary.sales) * 100,
+      roi:
+        netProfit === null || !(cost + expenses)
+          ? null
+          : (netProfit / (cost + expenses)) * 100,
+    };
     return {
+      profitability,
       summary,
       orders,
       products,

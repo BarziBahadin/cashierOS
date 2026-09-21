@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "better-sqlite3";
-import { calculateChange, quoteFromPrices } from "../../shared/calculations";
+import {
+  assertQuantity,
+  lineAmount,
+  calculateChange,
+  quoteFromPrices,
+} from "../../shared/calculations";
 import type {
   CartLine,
   CompleteSaleInput,
@@ -72,7 +77,7 @@ export class OrderService {
           this.identity.branchId,
         );
       const insertItem = this.db.prepare(
-        `INSERT INTO order_items(id,order_id,product_id,product_name,product_name_ar,product_name_ku,unit_price,quantity,line_total,destination,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO order_items(id,order_id,product_id,product_name,product_name_ar,product_name_ku,unit_price,quantity,line_total,destination,created_at,sale_unit,unit_cost,cost_total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       );
       for (const line of input.items) {
         const p = products.get(line.productId)!;
@@ -85,9 +90,14 @@ export class OrderService {
           p.nameKu,
           p.price,
           line.quantity,
-          p.price * line.quantity,
+          lineAmount(p.price, line.quantity),
           p.destination,
           now,
+          p.saleUnit ?? "piece",
+          p.purchaseCost ?? null,
+          p.purchaseCost == null
+            ? null
+            : lineAmount(p.purchaseCost, line.quantity),
         );
       }
       this.db
@@ -179,6 +189,11 @@ export class OrderService {
       if (!p || !p.active || !p.available)
         throw new Error("A product is unavailable");
     }
+    for (const line of items)
+      assertQuantity(
+        line.quantity,
+        map.get(line.productId)!.saleUnit ?? "piece",
+      );
     return map;
   }
   private buildQuote(
@@ -249,7 +264,7 @@ export class OrderService {
         quantityBase: number;
         currentQuantity: number;
       }[]) {
-        const amount = recipe.quantityBase * line.quantity;
+        const amount = Math.round(recipe.quantityBase * line.quantity);
         if (!Number.isSafeInteger(amount))
           throw new Error("Recipe deduction exceeds safe quantity range");
         const before = (
@@ -311,6 +326,7 @@ export class OrderService {
       name: products.get(x.productId)!.name,
       nameKu: products.get(x.productId)!.nameKu,
       quantity: x.quantity,
+      saleUnit: products.get(x.productId)!.saleUnit ?? "piece",
       unitPrice: products.get(x.productId)!.price,
       destination: products.get(x.productId)!.destination,
     }));

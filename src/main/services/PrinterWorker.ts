@@ -87,7 +87,12 @@ export class PrinterWorker {
   private ticket(payload: {
     orderNumber: number;
     createdAt?: string;
-    items: Array<{ name: string; nameKu?: string | null; quantity: number }>;
+    items: Array<{
+      name: string;
+      nameKu?: string | null;
+      quantity: number;
+      saleUnit?: "piece" | "kg";
+    }>;
     total?: number;
   }): string {
     const date = payload.createdAt
@@ -96,7 +101,7 @@ export class PrinterWorker {
     const lines = payload.items
       .map(
         (item) =>
-          `${item.quantity}x ${item.name}${item.nameKu ? `\n   ${item.nameKu}` : ""}`,
+          `${item.quantity}${item.saleUnit === "kg" ? " kg" : "x"} ${item.name}${item.nameKu ? `\n   ${item.nameKu}` : ""}`,
       )
       .join("\n");
     return `\x1b@\x1ba\x01ORDER #${payload.orderNumber}${date}\n\x1ba\x00${"=".repeat(32)}\n${lines}\n${payload.total !== undefined ? `\nTOTAL ${payload.total} IQD\n` : ""}${"=".repeat(32)}\n\n\n\x1dV\x00`;

@@ -41,7 +41,7 @@ function createWindow(): void {
     minWidth: 1100,
     minHeight: 700,
     show: false,
-    backgroundColor: "#f3f0e8",
+    backgroundColor: "#edf6ff",
     icon: logoPath,
     webPreferences: {
       preload: preloadPath,

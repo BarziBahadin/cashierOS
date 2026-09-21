@@ -18,6 +18,33 @@ export function calculateService(
   return amount;
 }
 
+export function assertQuantity(
+  quantity: number,
+  unit: "piece" | "kg" = "kg",
+): void {
+  if (
+    !Number.isFinite(quantity) ||
+    quantity <= 0 ||
+    quantity > 999 ||
+    Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 1e-7 ||
+    (unit === "piece" && !Number.isInteger(quantity))
+  )
+    throw new Error(
+      "Invalid quantity: use whole pieces or up to 3 decimals for kg",
+    );
+}
+
+// Convert kilograms to integer grams before multiplying. Round each line to IQD.
+export function lineAmount(price: number, quantity: number): number {
+  assertMoney(price, "unit price");
+  assertQuantity(quantity);
+  const result = Number(
+    (BigInt(price) * BigInt(Math.round(quantity * 1000)) + 500n) / 1000n,
+  );
+  assertMoney(result, "line total");
+  return result;
+}
+
 export function quoteFromPrices(
   items: CartLine[],
   prices: ReadonlyMap<string, number>,
@@ -25,16 +52,11 @@ export function quoteFromPrices(
 ): SaleQuote {
   if (items.length === 0) throw new Error("Cart is empty");
   const subtotal = items.reduce((sum, line) => {
-    if (
-      !Number.isSafeInteger(line.quantity) ||
-      line.quantity < 1 ||
-      line.quantity > 999
-    )
-      throw new Error("Invalid quantity");
+    assertQuantity(line.quantity);
     const price = prices.get(line.productId);
     if (price === undefined) throw new Error("Product not found");
     assertMoney(price, "price");
-    const lineTotal = price * line.quantity;
+    const lineTotal = lineAmount(price, line.quantity);
     if (!Number.isSafeInteger(lineTotal))
       throw new Error("Line total exceeds safe money range");
     const next = sum + lineTotal;

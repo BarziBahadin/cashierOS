@@ -11,6 +11,56 @@ import { Languages } from "lucide-react";
 export type Language = "en" | "ckb";
 
 const ckb: Record<string, string> = {
+  "All time": "هەموو کاتەکان",
+  "Recipe quantities are for one selling unit: {unit}.":
+    "بڕی پێکهاتەکان بۆ یەک یەکەی فرۆشتنن: {unit}.",
+  "Cash Drawer": "سندووقی پارە",
+  "Reports & Accounting": "ڕاپۆرت و ژمێریاری",
+  "Drawer open": "سندووق کراوەتەوە",
+  "Open drawer required": "پێویستە سندووق بکەیتەوە",
+  "Open cash drawer": "سندووقی پارە بکەرەوە",
+  "Close cash drawer": "سندووقی پارە دابخە",
+  "Close drawer form": "فۆڕمی سندووق دابخە",
+  "Open cash drawers": "سندووقە کراوەکان",
+  "Open a cash drawer with opening cash":
+    "سندووقێکی پارە بە بڕی سەرەتایی بکەرەوە",
+  "Selling price per unit (IQD)": "نرخی فرۆشتنی یەکە (دینار)",
+  "Sold by": "شێوازی فرۆشتن",
+  "Fixed quantity (pieces)": "بە دانە",
+  "Weight (kg, up to 3 decimals)": "بە کێش (کگم، تا ٣ خانەی دەیی)",
+  "Purchase cost per unit (IQD)": "تێچووی کڕینی یەکە (دینار)",
+  "Not recorded": "تۆمار نەکراوە",
+  "Enter the cost per kg or per piece. Review it when closing the cash drawer.":
+    "تێچووی هەر کیلۆ یان دانە بنووسە. لە کاتی داخستنی سندووق پێداچوونەوەی بۆ بکە.",
+  "Edit weight": "دەستکاری کێش",
+  "Weight (kg)": "کێش (کگم)",
+  "Save quantity": "بڕەکە پاشەکەوت بکە",
+  kg: "کگم",
+  piece: "دانە",
+  "Cost of goods": "تێچووی کاڵا",
+  "Gross profit": "قازانجی گشتی",
+  Margin: "ڕێژەی قازانج",
+  "Incomplete cost": "تێچووی ناتەواو",
+  "Recorded cost of goods": "تێچووی تۆمارکراوی کاڵا",
+  "Net profit": "قازانجی پاک",
+  "Gross margin": "ڕێژەی قازانجی گشتی",
+  "Return on recorded costs": "گەڕانەوە لەسەر تێچووی تۆمارکراو",
+  "Some sales have no recorded cost. Profit and return are incomplete until costs are recorded.":
+    "تێچووی هەندێک فرۆشتن تۆمار نەکراوە. تا تێچوو تۆمار نەکرێت قازانج و گەڕانەوە ناتەواون.",
+  "Net profit = sales + service − cost of goods − recorded expenses. Return = net profit / (cost of goods + expenses). Cash deposits and withdrawals do not change profit.":
+    "قازانجی پاک = فرۆشتن + خزمەتگوزاری − تێچووی کاڵا − خەرجی تۆمارکراو. گەڕانەوە = قازانجی پاک / (تێچووی کاڵا + خەرجی). زیادکردن و دەرهێنانی پارە قازانج ناگۆڕێت.",
+  "Cash & expense ledger": "تۆماری پارە و خەرجی",
+  "Review costs & close cash drawer": "پێداچوونەوەی تێچوو و داخستنی سندووق",
+  "Review the purchase cost per kg or piece for this drawer. These costs apply to its sales and become the default for future sales. Closed drawers stay unchanged.":
+    "تێچووی کڕینی هەر کیلۆ یان دانە بۆ ئەم سندووقە بپشکنە. ئەم تێچووانە بۆ فرۆشتنەکانی ئەم سندووقە و فرۆشتنی داهاتوو بەکاردێن. سندووقە داخراوەکان ناگۆڕێن.",
+  "Average selling price": "تێکڕای نرخی فرۆشتن",
+  "Purchase cost": "تێچووی کڕین",
+  "No paid sales in this cash drawer.":
+    "هیچ فرۆشتنێکی پارەدراو لەم سندووقە نییە.",
+  "Leave blank to keep existing sale costs. Sales without costs will be marked incomplete in reports.":
+    "بەتاڵی بهێڵەوە بۆ پاراستنی تێچووی ئێستای فرۆشتن. فرۆشتنی بێ تێچوو لە ڕاپۆرتدا بە ناتەواو پیشان دەدرێت.",
+  "Confirm costs & close drawer": "تێچوو پشتڕاست بکەرەوە و سندووق دابخە",
+
   IQD: "دینار",
   "IQD — Iraqi dinar": "دینار — دیناری عێراقی",
   Dashboard: "داشبۆرد",

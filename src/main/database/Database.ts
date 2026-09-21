@@ -9,6 +9,8 @@ import { orderUsageMigration } from "./migrations/002_order_usage";
 import { soraniProductNamesMigration } from "./migrations/003_sorani_product_names";
 import { soraniEntityNamesMigration } from "./migrations/004_sorani_entity_names";
 
+import { weightedCostsMigration } from "./migrations/005_weighted_costs";
+
 export class AppDatabase {
   readonly connection: SqliteDatabase;
 
@@ -31,6 +33,7 @@ export class AppDatabase {
       orderUsageMigration,
       soraniProductNamesMigration,
       soraniEntityNamesMigration,
+      weightedCostsMigration,
     ];
     const apply = this.connection.transaction(() => {
       for (const migration of migrations) {

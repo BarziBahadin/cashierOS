@@ -1,9 +1,8 @@
+import { CashDrawerIcon } from "./CashDrawerIcon";
 import { useEffect, useState } from "react";
 import {
   ChartColumn,
-  Clock3,
   DatabaseBackup,
-  Landmark,
   LayoutDashboard,
   LogOut,
   PackageOpen,
@@ -15,7 +14,6 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
-  Truck,
   UsersRound,
   UtensilsCrossed,
   type LucideIcon,
@@ -40,14 +38,12 @@ const adminNavigation: Array<{
   { screen: "orders", label: "Orders", permission: "orders.read" },
   { screen: "menu", label: "Menu", permission: "menu.manage" },
   { screen: "inventory", label: "Inventory", permission: "inventory.manage" },
-  { screen: "purchases", label: "Purchases", permission: "inventory.manage" },
   {
-    screen: "accounting",
-    label: "Accounting",
-    permission: "accounting.manage",
+    screen: "reports",
+    label: "Reports & Accounting",
+    permission: "reports.read",
   },
-  { screen: "reports", label: "Reports", permission: "reports.read" },
-  { screen: "shift", label: "Shifts", permission: "shifts.use" },
+  { screen: "shift", label: "Cash Drawer", permission: "shifts.use" },
   { screen: "users", label: "Users", permission: "users.manage" },
   { screen: "printers", label: "Printers", permission: "printers.manage" },
   { screen: "systemLogs", label: "System Logs", permission: "logs.read" },
@@ -154,7 +150,12 @@ export function App() {
     );
   const navigation = (
     session.user.role === "ADMIN" ? adminNavigation : cashierNavigation
-  ).filter((x) => session.user.permissions.includes(x.permission));
+  ).filter(
+    (x) =>
+      session.user.permissions.includes(x.permission) ||
+      (x.screen === "reports" &&
+        session.user.permissions.includes("accounting.manage")),
+  );
   async function logout() {
     await window.cashierOS.logout(session!.token);
     setSession(null);
@@ -233,6 +234,10 @@ export function App() {
             screen={screen}
             token={session.token}
             isAdmin={session.user.role === "ADMIN"}
+            canUseDrawers={session.user.permissions.includes("shifts.use")}
+            canManageAccounting={session.user.permissions.includes(
+              "accounting.manage",
+            )}
             restaurant={bootstrap.restaurantName}
           />
         )}
@@ -247,10 +252,8 @@ const navigationIcons: Record<Screen, LucideIcon> = {
   orders: ReceiptText,
   menu: UtensilsCrossed,
   inventory: PackageOpen,
-  purchases: Truck,
-  accounting: Landmark,
   reports: ChartColumn,
-  shift: Clock3,
+  shift: CashDrawerIcon,
   users: UsersRound,
   printers: Printer,
   systemLogs: ScrollText,

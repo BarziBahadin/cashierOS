@@ -140,6 +140,9 @@ export function MenuAdmin({
         nameAr: selectedProduct?.nameAr ?? "",
         nameKu: String(d.get("nameKu") || ""),
         price: Number(d.get("price")),
+        saleUnit: d.get("saleUnit") as "piece" | "kg",
+        purchaseCost:
+          d.get("purchaseCost") === "" ? null : Number(d.get("purchaseCost")),
         destination: d.get("destination") as "KITCHEN" | "CAFE",
         displayOrder: Number(d.get("order")),
         active: d.get("active") === "on",
@@ -270,6 +273,8 @@ export function MenuAdmin({
         nameAr: product.nameAr ?? "",
         nameKu: product.nameKu ?? "",
         price: product.price,
+        saleUnit: product.saleUnit ?? "piece",
+        purchaseCost: product.purchaseCost ?? null,
         destination: product.destination,
         displayOrder: product.displayOrder,
         active: field === "active" ? !product.active : product.active,
@@ -530,7 +535,7 @@ export function MenuAdmin({
               </select>
             </label>
             <label>
-              {t("Price (IQD)")}
+              {t("Selling price per unit (IQD)")}
               <input
                 name="price"
                 type="number"
@@ -539,6 +544,32 @@ export function MenuAdmin({
                 defaultValue={selectedProduct?.price ?? 0}
                 required
               />
+            </label>
+            <label>
+              {t("Sold by")}
+              <select
+                name="saleUnit"
+                defaultValue={selectedProduct?.saleUnit ?? "piece"}
+              >
+                <option value="piece">{t("Fixed quantity (pieces)")}</option>
+                <option value="kg">{t("Weight (kg, up to 3 decimals)")}</option>
+              </select>
+            </label>
+            <label>
+              {t("Purchase cost per unit (IQD)")}
+              <input
+                name="purchaseCost"
+                type="number"
+                min="0"
+                step="1"
+                defaultValue={selectedProduct?.purchaseCost ?? ""}
+                placeholder={t("Not recorded")}
+              />
+              <small>
+                {t(
+                  "Enter the cost per kg or per piece. Review it when closing the cash drawer.",
+                )}
+              </small>
             </label>
             <label>
               {t("Preparation station")}
@@ -692,7 +723,9 @@ export function MenuAdmin({
                   <i className={`station ${p.destination.toLowerCase()}`} />
                   {p.destination}
                 </td>
-                <td>{formatIQD(p.price)}</td>
+                <td>
+                  {formatIQD(p.price)} / {t(p.saleUnit ?? "piece")}
+                </td>
                 <td>
                   <div className="row-actions">
                     <button
@@ -776,7 +809,12 @@ export function MenuAdmin({
                   <b>{t("Ingredients")}</b>
                   <small>
                     {" "}
-                    {t("Quantity is entered in each ingredient's base unit.")}
+                    {t(
+                      "Quantity is entered in each ingredient's base unit.",
+                    )}{" "}
+                    {t("Recipe quantities are for one selling unit: {unit}.", {
+                      unit: t(recipeProduct.saleUnit ?? "piece"),
+                    })}
                   </small>
                 </div>
                 <button

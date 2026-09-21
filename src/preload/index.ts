@@ -37,6 +37,7 @@ const api: CashierApi = {
   createCashEntry: (token, input) =>
     ipcRenderer.invoke("createCashEntry", token, input),
   shifts: (token) => ipcRenderer.invoke("shifts", token),
+  shiftCosts: (token, id) => ipcRenderer.invoke("shiftCosts", token, id),
   closeShift: (token, input) => ipcRenderer.invoke("closeShift", token, input),
   users: (token) => ipcRenderer.invoke("users", token),
   saveUser: (token, input) => ipcRenderer.invoke("saveUser", token, input),

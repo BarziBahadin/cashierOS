@@ -14,6 +14,7 @@ import type {
   MenuSnapshot,
   SaleQuote,
 } from "../../shared/domain";
+import { assertQuantity, lineAmount } from "../../shared/calculations";
 import { formatReceiptDate } from "../../shared/format";
 import { errorMessage, formatIQD } from "./lib";
 import { useI18n } from "./i18n";
@@ -24,6 +25,7 @@ type ReceiptPreview = {
     name: string;
     nameKu: string | null;
     quantity: number;
+    saleUnit: "piece" | "kg";
     unitPrice: number;
   }>;
 };
@@ -48,6 +50,9 @@ export function PosScreen({
     openingCash: number;
     openedAt: string;
   } | null>(null);
+  const [weightProduct, setWeightProduct] = useState<string | null>(null);
+  const [weightDraft, setWeightDraft] = useState("");
+  const [weightError, setWeightError] = useState("");
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
   const [lastOrder, setLastOrder] = useState<number | null>(null);
@@ -73,10 +78,22 @@ export function PosScreen({
       setQuote(null);
       return;
     }
+    let cancelled = false;
+    setQuote(null);
     void window.cashierOS
       .quote(token, cart)
-      .then(setQuote)
-      .catch((e) => setError(errorMessage(e)));
+      .then((value) => {
+        if (!cancelled) {
+          setQuote(value);
+          setError("");
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setError(errorMessage(e));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [cart]);
   const products = useMemo(
     () =>
@@ -90,12 +107,46 @@ export function PosScreen({
       ),
     [menu, category, search],
   );
+  function editWeight(id: string) {
+    setWeightProduct(id);
+    setWeightDraft(
+      String(cart.find((x) => x.productId === id)?.quantity ?? ""),
+    );
+    setWeightError("");
+  }
+  function saveWeight(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!weightProduct) return;
+    try {
+      const amount = Number(weightDraft);
+      assertQuantity(amount, "kg");
+      setQuote(null);
+      setCart((lines) =>
+        lines.some((x) => x.productId === weightProduct)
+          ? lines.map((x) =>
+              x.productId === weightProduct ? { ...x, quantity: amount } : x,
+            )
+          : [...lines, { productId: weightProduct, quantity: amount }],
+      );
+      setWeightProduct(null);
+    } catch (e) {
+      setWeightError(errorMessage(e));
+    }
+  }
   function add(id: string) {
+    if (paying) return;
+    if (menu.products.find((x) => x.id === id)?.saleUnit === "kg") {
+      editWeight(id);
+      return;
+    }
+    setQuote(null);
     setCart((lines) => {
       const found = lines.find((x) => x.productId === id);
       return found
         ? lines.map((x) =>
-            x.productId === id ? { ...x, quantity: x.quantity + 1 } : x,
+            x.productId === id
+              ? { ...x, quantity: Math.min(999, x.quantity + 1) }
+              : x,
           )
         : [...lines, { productId: id, quantity: 1 }];
     });
@@ -108,10 +159,20 @@ export function PosScreen({
     });
   }
   function quantity(id: string, delta: number) {
+    if (paying) return;
+    setQuote(null);
     setCart((lines) =>
       lines
         .map((x) =>
-          x.productId === id ? { ...x, quantity: x.quantity + delta } : x,
+          x.productId === id
+            ? {
+                ...x,
+                quantity: Math.min(
+                  999,
+                  Math.round((x.quantity + delta) * 1000) / 1000,
+                ),
+              }
+            : x,
         )
         .filter((x) => x.quantity > 0),
     );
@@ -154,6 +215,7 @@ export function PosScreen({
             name: product.name,
             nameKu: product.nameKu,
             quantity: line.quantity,
+            saleUnit: product.saleUnit ?? "piece",
             unitPrice: product.price,
           };
         }),
@@ -201,7 +263,7 @@ export function PosScreen({
             />
             <div className={`shift ${shift ? "open" : ""}`}>
               <i />
-              {t(shift ? "Shift open" : "Shift required")}
+              {t(shift ? "Drawer open" : "Open drawer required")}
             </div>
           </div>
         </header>
@@ -217,7 +279,7 @@ export function PosScreen({
           {products.map((p) => (
             <button
               className="product-card"
-              disabled={!p.available}
+              disabled={!p.available || paying}
               key={p.id}
               onClick={() => add(p.id)}
             >
@@ -235,7 +297,9 @@ export function PosScreen({
                     {p.nameKu}
                   </small>
                 )}
-                <span>{formatIQD(p.price)}</span>
+                <span>
+                  {formatIQD(p.price)} / {t(p.saleUnit ?? "piece")}
+                </span>
               </div>
               {!p.available && <em>{t("OUT OF STOCK")}</em>}
             </button>
@@ -253,7 +317,7 @@ export function PosScreen({
           <div>
             <p className="eyebrow">{t("CURRENT ORDER")}</p>
             <h2>
-              {cart.reduce((n, x) => n + x.quantity, 0)} {t("items")}
+              {cart.length} {t("items")}
             </h2>
           </div>
           <button
@@ -262,7 +326,7 @@ export function PosScreen({
               setCart([]);
               setOperationId(crypto.randomUUID());
             }}
-            disabled={!cart.length}
+            disabled={!cart.length || paying}
           >
             {t("Clear")}
           </button>
@@ -274,7 +338,7 @@ export function PosScreen({
               <div className="order-line" key={line.productId}>
                 <div>
                   <b>{name(p)}</b>
-                  <span>{formatIQD(p.price * line.quantity)}</span>
+                  <span>{formatIQD(lineAmount(p.price, line.quantity))}</span>
                 </div>
                 <div className="stepper">
                   <button
@@ -285,7 +349,18 @@ export function PosScreen({
                   >
                     <Minus size={16} aria-hidden="true" />
                   </button>
-                  <strong>{line.quantity}</strong>
+                  {p.saleUnit === "kg" ? (
+                    <button
+                      className="weight-quantity"
+                      disabled={paying}
+                      onClick={() => editWeight(p.id)}
+                      aria-label={`${t("Edit weight")} ${name(p)}`}
+                    >
+                      {line.quantity} {t("kg")}
+                    </button>
+                  ) : (
+                    <strong>{line.quantity}</strong>
+                  )}
                   <button
                     onClick={() => quantity(p.id, 1)}
                     aria-label={t("Increase {name} quantity", {
@@ -329,7 +404,7 @@ export function PosScreen({
                 setShiftDialog(true);
               }}
             >
-              {t("Open shift")}
+              {t("Open cash drawer")}
               <WalletCards size={18} aria-hidden="true" />
             </button>
           ) : (
@@ -344,6 +419,42 @@ export function PosScreen({
           )}
         </footer>
       </aside>
+      {weightProduct && (
+        <div className="modal-backdrop">
+          <section
+            className="modal shift-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="weight-title"
+          >
+            <h2 id="weight-title">{t("Edit weight")}</h2>
+            <p>{name(menu.products.find((x) => x.id === weightProduct)!)}</p>
+            <form className="form-grid" onSubmit={saveWeight}>
+              <label>
+                {t("Weight (kg)")}
+                <input
+                  type="number"
+                  min="0.001"
+                  max="999"
+                  step="0.001"
+                  value={weightDraft}
+                  onChange={(e) => setWeightDraft(e.target.value)}
+                  required
+                  autoFocus
+                  placeholder="1.250"
+                />
+              </label>
+              {weightError && <p className="error">{weightError}</p>}
+              <div className="modal-actions">
+                <button type="button" onClick={() => setWeightProduct(null)}>
+                  {t("Cancel")}
+                </button>
+                <button className="primary">{t("Save quantity")}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
       {shiftDialog && (
         <div className="modal-backdrop">
           <section
@@ -354,13 +465,13 @@ export function PosScreen({
             <header>
               <div>
                 <p className="eyebrow">{t("CASH DRAWER")}</p>
-                <h2>{t("Open cashier shift")}</h2>
+                <h2>{t("Open cash drawer")}</h2>
               </div>
               <button
                 className="icon-button"
                 onClick={() => setShiftDialog(false)}
                 disabled={openingShift}
-                aria-label={t("Close shift form")}
+                aria-label={t("Close drawer form")}
               >
                 <X size={20} aria-hidden="true" />
               </button>
@@ -394,7 +505,7 @@ export function PosScreen({
                 </button>
                 <button className="primary" disabled={openingShift}>
                   <WalletCards size={17} aria-hidden="true" />
-                  {t(openingShift ? "Opening…" : "Open shift")}
+                  {t(openingShift ? "Opening…" : "Open cash drawer")}
                 </button>
               </div>
             </form>
@@ -423,7 +534,8 @@ export function PosScreen({
                   <div key={`${line.name}-${index}`}>
                     <span className="receipt-item-name">
                       <span>
-                        {line.quantity} × {name(line)}
+                        {line.quantity} {line.saleUnit === "kg" ? t("kg") : "×"}{" "}
+                        {name(line)}
                       </span>
                       {line.nameKu && language === "en" && (
                         <small lang="ckb" dir="rtl">
@@ -431,7 +543,9 @@ export function PosScreen({
                         </small>
                       )}
                     </span>
-                    <b>{formatIQD(line.quantity * line.unitPrice)}</b>
+                    <b>
+                      {formatIQD(lineAmount(line.unitPrice, line.quantity))}
+                    </b>
                   </div>
                 ))}
               </div>

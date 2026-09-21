@@ -146,6 +146,15 @@ export interface BackupRow {
   errorMessage: string | null;
 }
 export interface ReportData {
+  profitability: {
+    cost: number;
+    expenses: number;
+    missingCosts: number;
+    grossProfit: number | null;
+    netProfit: number | null;
+    margin: number | null;
+    roi: number | null;
+  };
   summary: {
     orders: number;
     sales: number;
@@ -153,8 +162,22 @@ export interface ReportData {
     averageOrder: number;
   };
   orders: OrderRow[];
-  products: Array<{ name: string; quantity: number; sales: number }>;
-  categories: Array<{ name: string; quantity: number; sales: number }>;
+  products: Array<{
+    productId: string;
+    name: string;
+    saleUnit: "piece" | "kg";
+    quantity: number;
+    sales: number;
+    cost: number;
+    profit: number;
+    missingCosts: number;
+  }>;
+  categories: Array<{
+    name: string;
+    saleUnit: "piece" | "kg";
+    quantity: number;
+    sales: number;
+  }>;
   inventory: Array<{
     item: string;
     type: string;

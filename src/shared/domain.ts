@@ -29,6 +29,8 @@ export interface Product {
   nameAr: string | null;
   nameKu: string | null;
   price: number;
+  saleUnit?: "piece" | "kg";
+  purchaseCost?: number | null;
   imagePath: string | null;
   destination: Exclude<PrinterType, "CASHIER">;
   active: boolean;
@@ -72,6 +74,7 @@ export interface ReceiptPrintData extends SaleQuote {
     name: string;
     nameKu: string | null;
     quantity: number;
+    saleUnit?: "piece" | "kg";
     unitPrice: number;
   }>;
 }
@@ -124,6 +127,8 @@ export interface CashierApi {
       nameAr?: string;
       nameKu?: string;
       price: number;
+      saleUnit?: "piece" | "kg";
+      purchaseCost?: number | null;
       destination: "KITCHEN" | "CAFE";
       displayOrder: number;
       active: boolean;
@@ -201,9 +206,26 @@ export interface CashierApi {
     },
   ): Promise<UUID>;
   shifts(token: string): Promise<ShiftRow[]>;
+  shiftCosts(
+    token: string,
+    shiftId: UUID,
+  ): Promise<
+    Array<{
+      productId: string;
+      name: string;
+      saleUnit: "piece" | "kg";
+      quantity: number;
+      sellingPrice: number;
+      purchaseCost: number | null;
+    }>
+  >;
   closeShift(
     token: string,
-    input: { shiftId: UUID; actualCash: number },
+    input: {
+      shiftId: UUID;
+      actualCash: number;
+      costs?: Array<{ productId: string; purchaseCost: number }>;
+    },
   ): Promise<void>;
   users(token: string): Promise<UserRow[]>;
   saveUser(

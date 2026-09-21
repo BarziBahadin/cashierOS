@@ -110,7 +110,7 @@ export class SqliteMenuRepository implements MenuRepository {
       .all() as Array<Omit<Category, "active"> & { active: number }>;
     const products = this.db
       .prepare(
-        `SELECT id,category_id categoryId,name,name_ar nameAr,name_ku nameKu,price,image_path imagePath,destination,active,available,display_order displayOrder FROM products WHERE ${includeInactive ? "1=1" : "active=1"} AND deleted_at IS NULL ORDER BY display_order,name`,
+        `SELECT id,category_id categoryId,name,name_ar nameAr,name_ku nameKu,price,sale_unit saleUnit,purchase_cost purchaseCost,image_path imagePath,destination,active,available,display_order displayOrder FROM products WHERE ${includeInactive ? "1=1" : "active=1"} AND deleted_at IS NULL ORDER BY display_order,name`,
       )
       .all() as (Omit<Product, "active" | "available"> & {
       active: number;
@@ -129,7 +129,7 @@ export class SqliteMenuRepository implements MenuRepository {
     if (!ids.length) return [];
     const rows = this.db
       .prepare(
-        `SELECT id,category_id categoryId,name,name_ar nameAr,name_ku nameKu,price,image_path imagePath,destination,active,available,display_order displayOrder FROM products WHERE id IN (${ids.map(() => "?").join(",")}) AND deleted_at IS NULL`,
+        `SELECT id,category_id categoryId,name,name_ar nameAr,name_ku nameKu,price,sale_unit saleUnit,purchase_cost purchaseCost,image_path imagePath,destination,active,available,display_order displayOrder FROM products WHERE id IN (${ids.map(() => "?").join(",")}) AND deleted_at IS NULL`,
       )
       .all(...ids) as (Omit<Product, "active" | "available"> & {
       active: number;
@@ -176,12 +176,23 @@ export class SqliteMenuRepository implements MenuRepository {
     input: Omit<Product, "id" | "imagePath"> & { id?: string },
     actorId: string,
   ): string {
+    if (
+      input.id &&
+      this.db
+        .prepare(
+          `SELECT 1 FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN cashier_shifts s ON s.id=o.shift_id WHERE oi.product_id=? AND oi.sale_unit<>? AND o.status='PAID' AND s.status='OPEN' LIMIT 1`,
+        )
+        .get(input.id, input.saleUnit ?? "piece")
+    )
+      throw new Error(
+        "Close all cash drawers with sales of this item before changing its selling unit",
+      );
     const id = input.id ?? randomUUID();
     const now = new Date().toISOString();
     this.db
       .prepare(
-        `INSERT INTO products(id,category_id,name,name_ar,name_ku,price,destination,display_order,active,available,created_at,updated_at,created_by,updated_by,device_id,branch_id)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET category_id=excluded.category_id,name=excluded.name,name_ar=excluded.name_ar,name_ku=excluded.name_ku,price=excluded.price,destination=excluded.destination,display_order=excluded.display_order,active=excluded.active,available=excluded.available,updated_at=excluded.updated_at,updated_by=excluded.updated_by,version=version+1`,
+        `INSERT INTO products(id,category_id,name,name_ar,name_ku,price,sale_unit,purchase_cost,destination,display_order,active,available,created_at,updated_at,created_by,updated_by,device_id,branch_id)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET category_id=excluded.category_id,name=excluded.name,name_ar=excluded.name_ar,name_ku=excluded.name_ku,price=excluded.price,sale_unit=excluded.sale_unit,purchase_cost=excluded.purchase_cost,destination=excluded.destination,display_order=excluded.display_order,active=excluded.active,available=excluded.available,updated_at=excluded.updated_at,updated_by=excluded.updated_by,version=version+1`,
       )
       .run(
         id,
@@ -190,6 +201,8 @@ export class SqliteMenuRepository implements MenuRepository {
         input.nameAr,
         input.nameKu,
         input.price,
+        input.saleUnit ?? "piece",
+        input.purchaseCost ?? null,
         input.destination,
         input.displayOrder,
         input.active ? 1 : 0,
